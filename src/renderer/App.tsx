@@ -6,6 +6,7 @@ import type {
   ComposerAttachment,
   CreateThreadInput,
   DeliveryMode,
+  ExtensionUiResponse,
   MenuAction,
   OpenThreadResult,
   PiCapability,
@@ -20,6 +21,14 @@ import { autoThreadTitle, DEFAULT_THREAD_TITLE } from '../shared/thread-title'
 import { ChangesView } from './components/ChangesView'
 import { CommandPalette, type CommandPaletteAction } from './components/CommandPalette'
 import { Composer } from './components/Composer'
+import {
+  emptyExtensionUiState,
+  ExtensionUiPanel,
+  ExtensionUiToasts,
+  shouldAutoSkipExtensionInput,
+  type ExtensionNotice,
+  type ExtensionUiState,
+} from './components/ExtensionUi'
 import { NewThreadSheet } from './components/NewThreadSheet'
 import { Onboarding } from './components/Onboarding'
 import { Sidebar } from './components/Sidebar'
@@ -37,6 +46,7 @@ interface ThreadRuntime extends OpenThreadResult {
   queuedCount: number
   capabilities: PiCapability[]
   runtimeError?: string
+  extensionUi?: ExtensionUiState
 }
 
 interface DockState {
@@ -80,6 +90,8 @@ export function App(): React.JSX.Element {
   const [threadSearchResults, setThreadSearchResults] = useState<ThreadSearchResult[]>([])
   const [threadSearchPending, setThreadSearchPending] = useState(false)
   const searchRequest = useRef(0)
+  const [extensionNotices, setExtensionNotices] = useState<Array<ExtensionNotice & { threadId: string }>>([])
+  const extensionNoticeKey = useRef(0)
   const theme = useTheme(bootstrap?.state.settings.theme ?? 'system')
 
   const loadThread = useCallback(async (threadId: string, restart = false) => {
@@ -156,6 +168,10 @@ export function App(): React.JSX.Element {
 
   useEffect(() => window.codePi.onThreadEvent((event: ThreadEvent) => {
     const now = Date.now()
+    if (event.type === 'extension-ui-request' && shouldAutoSkipExtensionInput(event.request)) {
+      void window.codePi.respondToExtensionUi?.(event.threadId, event.request.id, { value: '' }).catch(() => undefined)
+      return
+    }
     if (event.type === 'status') {
       setThreads((current) => current.map((thread) => thread.id === event.threadId
         ? { ...thread, status: event.status, lastError: event.error }
@@ -165,6 +181,21 @@ export function App(): React.JSX.Element {
       setThreads((current) => current.map((thread) => thread.id === event.threadId
         ? { ...thread, status: 'idle', unread: event.threadId !== selectedThreadId, updatedAt: now }
         : thread))
+    }
+    if (event.type === 'extension-ui-request' && event.request.method === 'notify' && event.request.message) {
+      const key = ++extensionNoticeKey.current
+      setExtensionNotices((notices) => [...notices.slice(-4), {
+        key,
+        threadId: event.threadId,
+        message: event.request.message ?? '',
+        notifyType: event.request.notifyType ?? 'info'
+      }])
+    }
+    if (event.type === 'extension-ui-request' && event.request.method === 'setTitle' && event.request.title?.trim()) {
+      const title = event.request.title.trim().slice(0, 240)
+      void window.codePi.updateThread(event.threadId, { title }).then((updated) => {
+        setThreads((current) => current.map((thread) => thread.id === updated.id ? updated : thread))
+      }).catch(() => undefined)
     }
 
     setRuntimes((current) => {
@@ -268,10 +299,73 @@ export function App(): React.JSX.Element {
         case 'error':
           next = { ...runtime, runtimeError: event.message }
           break
+        case 'extension-ui-request': {
+          const request = event.request
+          const ui = runtime.extensionUi ?? emptyExtensionUiState
+          switch (request.method) {
+            case 'select':
+            case 'confirm':
+            case 'input':
+            case 'editor':
+              next = { ...runtime, extensionUi: { ...ui, pending: [...ui.pending, request] } }
+              break
+            case 'setStatus': {
+              const statuses = { ...ui.statuses }
+              const statusKey = request.statusKey ?? 'status'
+              if (request.statusText?.trim()) statuses[statusKey] = request.statusText
+              else delete statuses[statusKey]
+              next = { ...runtime, extensionUi: { ...ui, statuses } }
+              break
+            }
+            case 'setWidget': {
+              const widgets = { ...ui.widgets }
+              const widgetKey = request.widgetKey ?? 'widget'
+              const lines = request.widgetLines?.map(String).slice(0, 60)
+              if (lines && lines.length > 0) {
+                widgets[widgetKey] = {
+                  lines,
+                  placement: request.widgetPlacement === 'belowEditor' ? 'belowEditor' : 'aboveEditor'
+                }
+              } else {
+                delete widgets[widgetKey]
+              }
+              next = { ...runtime, extensionUi: { ...ui, widgets } }
+              break
+            }
+            case 'set_editor_text':
+              next = {
+                ...runtime,
+                extensionUi: { ...ui, editorText: { text: request.text ?? '', nonce: (ui.editorText?.nonce ?? 0) + 1 } }
+              }
+              break
+          }
+          break
+        }
+        case 'extension-ui-clear':
+          if (runtime.extensionUi) next = { ...runtime, extensionUi: undefined }
+          break
       }
       return next === runtime ? current : { ...current, [event.threadId]: next }
     })
   }), [selectedThreadId])
+
+  const respondToExtensionUi = useCallback((threadId: string, requestId: string, response: ExtensionUiResponse) => {
+    setRuntimes((current) => {
+      const runtime = current[threadId]
+      if (!runtime?.extensionUi) return current
+      return {
+        ...current,
+        [threadId]: {
+          ...runtime,
+          extensionUi: {
+            ...runtime.extensionUi,
+            pending: runtime.extensionUi.pending.filter((item) => item.id !== requestId)
+          }
+        }
+      }
+    })
+    void window.codePi.respondToExtensionUi?.(threadId, requestId, response).catch(() => undefined)
+  }, [])
 
   const addProject = useCallback(async (): Promise<ProjectRecord | undefined> => {
     const project = await window.codePi.addProject()
@@ -472,6 +566,8 @@ export function App(): React.JSX.Element {
     if (!runtime || loadingThreadId === selectedThread.id) {
       return <div className="thread-loading"><span className="spinner" /> Opening {selectedThread.title}…</div>
     }
+    const extensionUi = runtime.extensionUi
+    const pendingExtensionRequest = extensionUi?.pending[0]
     return (
       <div className="thread-view">
         <ThreadHeader
@@ -543,7 +639,14 @@ export function App(): React.JSX.Element {
               live={runtime.live}
               theme={theme}
               running={selectedThread.status === 'running'}
+              extensionRequest={pendingExtensionRequest}
+              onExtensionRespond={(response) => {
+                if (pendingExtensionRequest) {
+                  respondToExtensionUi(selectedThread.id, pendingExtensionRequest.id, response)
+                }
+              }}
             />
+            {extensionUi && <ExtensionUiPanel ui={extensionUi} placement="aboveEditor" />}
             {selectedThread.archived ? (
               <div className="archived-thread-notice">
                 <span>This thread is archived and read-only.</span>
@@ -563,6 +666,7 @@ export function App(): React.JSX.Element {
               commands={runtime.commands}
               capabilities={runtime.capabilities}
               templates={templates}
+              externalDraft={extensionUi?.editorText}
               onAbort={() => void window.codePi.abortThread(selectedThread.id)}
               onRuntimeChanged={(opened) => {
                 setThreads((current) => current.map((thread) => thread.id === selectedThread.id ? opened.thread : thread))
@@ -628,6 +732,7 @@ export function App(): React.JSX.Element {
                 }
               }}
             />}
+            {extensionUi && <ExtensionUiPanel ui={extensionUi} placement="belowEditor" />}
           </div>
         ) : (
           <ChangesView
@@ -648,6 +753,7 @@ export function App(): React.JSX.Element {
     loadThreadWithoutCapabilities,
     loadingThreadId,
     projects.length,
+    respondToExtensionUi,
     runtime,
     selectedDock,
     selectedProject?.isGit,
@@ -763,6 +869,13 @@ export function App(): React.JSX.Element {
         onNewThread={(projectId) => beginNewThread(projectId)}
         onAddProject={addProject}
         onOpenSettings={() => window.codePi.openSettings()}
+      />
+      <ExtensionUiToasts
+        notices={extensionNotices.map((notice) => ({
+          ...notice,
+          threadTitle: threads.find((thread) => thread.id === notice.threadId)?.title
+        }))}
+        onDismiss={(key) => setExtensionNotices((current) => current.filter((notice) => notice.key !== key))}
       />
       {newThreadProject && (
         <NewThreadSheet

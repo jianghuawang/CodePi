@@ -83,6 +83,7 @@ const api: CodePiApi = {
   getCapabilities: (threadId) => invoke(channels.getCapabilities, [threadId]),
   setCapabilityEnabled: (threadId, capabilityId, enabled) => invoke(channels.setCapabilityEnabled, [threadId, capabilityId, enabled]),
   getCommands: (threadId) => invoke(channels.getCommands, [threadId]),
+  respondToExtensionUi: (threadId, requestId, response) => invoke(channels.respondExtensionUi, [threadId, requestId, response]),
   compactThread: (threadId, customInstructions) => invoke(channels.compactThread, [threadId, customInstructions]),
   setAutoCompaction: (threadId, enabled) => invoke(channels.setAutoCompaction, [threadId, enabled]),
   setAutoRetry: (threadId, enabled) => invoke(channels.setAutoRetry, [threadId, enabled]),

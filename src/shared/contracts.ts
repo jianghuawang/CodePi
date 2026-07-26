@@ -289,6 +289,40 @@ export interface PiCapability {
   commandName?: string
 }
 
+export type ExtensionUiNotifyType = 'info' | 'warning' | 'error'
+export type ExtensionUiWidgetPlacement = 'aboveEditor' | 'belowEditor'
+
+/**
+ * A UI request emitted by a Pi extension in RPC mode, forwarded by the shell.
+ * Interactive methods (`select`, `confirm`, `input`, `editor`) block the
+ * extension until the renderer answers via `respondToExtensionUi`; the other
+ * methods (`notify`, `setStatus`, `setWidget`, `setTitle`, `set_editor_text`)
+ * are fire-and-forget.
+ */
+export interface ExtensionUiRequest {
+  id: string
+  method: string
+  title?: string
+  message?: string
+  options?: string[]
+  placeholder?: string
+  prefill?: string
+  timeout?: number
+  notifyType?: ExtensionUiNotifyType
+  statusKey?: string
+  statusText?: string
+  widgetKey?: string
+  widgetLines?: string[]
+  widgetPlacement?: ExtensionUiWidgetPlacement
+  text?: string
+}
+
+export interface ExtensionUiResponse {
+  cancelled?: boolean
+  value?: string
+  confirmed?: boolean
+}
+
 export interface ComposerAttachment {
   id: string
   name: string
@@ -401,6 +435,8 @@ export type ThreadEvent =
   | { type: 'settled'; threadId: string; stats?: SessionStats }
   | { type: 'aborted'; threadId: string }
   | { type: 'error'; threadId: string; message: string; recoverable: boolean }
+  | { type: 'extension-ui-request'; threadId: string; request: ExtensionUiRequest }
+  | { type: 'extension-ui-clear'; threadId: string }
 
 export type MenuAction = 'new-thread' | 'new-project' | 'settings' | 'command-palette'
 
@@ -440,6 +476,11 @@ export interface CodePiApi {
   getCapabilities(threadId: string): Promise<PiCapability[]>
   setCapabilityEnabled(threadId: string, capabilityId: string, enabled: boolean): Promise<OpenThreadResult>
   getCommands(threadId: string): Promise<PiCommand[]>
+  /**
+   * Answer a pending interactive extension UI request. Optional because the
+   * deprecated Electron preload does not implement it; the Swift shell does.
+   */
+  respondToExtensionUi?(threadId: string, requestId: string, response: ExtensionUiResponse): Promise<void>
   compactThread(threadId: string, customInstructions?: string): Promise<SessionStats | undefined>
   setAutoCompaction(threadId: string, enabled: boolean): Promise<boolean>
   setAutoRetry(threadId: string, enabled: boolean): Promise<boolean>

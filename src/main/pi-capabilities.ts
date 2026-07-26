@@ -706,9 +706,10 @@ async function toCapability(
   const path = await canonicalPath(candidate.path)
   const id = piCapabilityId(candidate.kind, path)
   const metadata = candidate.kind === 'skill' ? await skillMetadata(path) : {}
-  const fallbackName = basename(path) === 'SKILL.md'
+  const baseName = basename(path, extname(path))
+  const fallbackName = basename(path) === 'SKILL.md' || baseName === 'index'
     ? basename(dirname(path))
-    : basename(path, extname(path))
+    : baseName
   const name = metadata.name?.trim() || fallbackName
   const description = metadata.description ?? candidate.description
   return {

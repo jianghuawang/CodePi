@@ -50,6 +50,20 @@ enum MenuBuilder {
     editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
     mainMenu.addItem(submenu(editMenu, title: "Edit"))
 
+    let viewMenu = NSMenu(title: "View")
+    viewMenu.addItem(withTitle: "Actual Size", action: #selector(MainWindowController.resetPageZoom(_:)), keyEquivalent: "0")
+    viewMenu.addItem(withTitle: "Zoom In", action: #selector(MainWindowController.zoomPageIn(_:)), keyEquivalent: "=")
+    let zoomInPlus = NSMenuItem(title: "Zoom In", action: #selector(MainWindowController.zoomPageIn(_:)), keyEquivalent: "=")
+    zoomInPlus.keyEquivalentModifierMask = [.command, .shift]
+    zoomInPlus.isAlternate = true
+    viewMenu.addItem(zoomInPlus)
+    viewMenu.addItem(withTitle: "Zoom Out", action: #selector(MainWindowController.zoomPageOut(_:)), keyEquivalent: "-")
+    viewMenu.addItem(.separator())
+    let fullScreen = NSMenuItem(title: "Toggle Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
+    fullScreen.keyEquivalentModifierMask = [.command, .control]
+    viewMenu.addItem(fullScreen)
+    mainMenu.addItem(submenu(viewMenu, title: "View"))
+
     let windowMenu = NSMenu(title: "Window")
     windowMenu.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
     windowMenu.addItem(withTitle: "Zoom", action: #selector(NSWindow.performZoom(_:)), keyEquivalent: "")

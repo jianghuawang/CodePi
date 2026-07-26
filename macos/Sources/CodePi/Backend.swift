@@ -2,10 +2,10 @@ import AppKit
 import CodePiKit
 import UniformTypeIdentifiers
 
-/// Registers the Phase 1 + Phase 2 bridge channels — the Swift counterpart of
-/// `registerIpc()` in the Electron main process. Channels not yet ported
-/// (git/changes, terminal, preview, workspace, export) intentionally stay
-/// unregistered so the router reports them as not implemented.
+/// Registers every bridge channel — the Swift counterpart of `registerIpc()`
+/// in the deprecated Electron main process. All request channels in
+/// `BridgeChannels` are implemented here; only the push-event channels stay
+/// unregistered because they flow through the EventDispatcher instead.
 @MainActor
 final class Backend {
   let store: StateStore
@@ -187,6 +187,15 @@ final class Backend {
     }
     router.register(BridgeChannels.getCommands) { [self] args in
       try await processes.commands(requireString(args, 0, "threadId"))
+    }
+    router.register(BridgeChannels.respondExtensionUi) { [self] args in
+      let threadId = try requireString(args, 0, "threadId")
+      _ = try store.thread(threadId)
+      let requestId = try requireString(args, 1, "requestId")
+      guard requestId.count <= 128 else { throw BridgeError("requestId is invalid") }
+      let response = args.count > 2 ? args[2] : .object([:])
+      try processes.respondToExtensionUi(threadId, requestId: requestId, response: response)
+      return nil
     }
     router.register(BridgeChannels.compactThread) { [self] args in
       let threadId = try requireString(args, 0, "threadId")

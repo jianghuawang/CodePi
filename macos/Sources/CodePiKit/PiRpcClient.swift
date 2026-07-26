@@ -19,6 +19,8 @@ public enum PiClientEvent: Sendable {
   case agentSettled
   case error(message: String, recoverable: Bool)
   case processCrash(detail: String, stderr: String)
+  case extensionUiRequest(record: JSONValue)
+  case extensionUiClear
 }
 
 public struct PiRpcClientOptions: Sendable {
@@ -65,6 +67,7 @@ public final class PiRpcClient {
   private var stdinHandle: FileHandle?
   private var stdoutBuffer = Data()
   private var pending: [String: Pending] = [:]
+  private var pendingUiRequestIds: Set<String> = []
   private var activeToolOutput: [String: String] = [:]
   private var requestSequence = 0
   private(set) public var stderrText = ""
@@ -103,6 +106,7 @@ public final class PiRpcClient {
     stderrText = ""
     stdoutBuffer.removeAll()
     activeToolOutput.removeAll()
+    pendingUiRequestIds.removeAll()
     clearSettledFallback()
     pendingAgentEnd = false
     retryInProgress = false
@@ -508,22 +512,61 @@ public final class PiRpcClient {
     return block
   }
 
+  /// Methods that block the extension until the host writes an
+  /// `extension_ui_response` line back to Pi's stdin.
+  private static let interactiveUiMethods: Set<String> = ["select", "confirm", "input", "editor"]
+  /// Fire-and-forget methods Pi emits without waiting for a response.
+  private static let passiveUiMethods: Set<String> = ["notify", "setStatus", "setWidget", "setTitle", "set_editor_text"]
+
   private func handleExtensionUiRequest(_ record: [String: JSONValue]) {
     guard let id = record["id"]?.stringValue, let method = record["method"]?.stringValue else {
       emitError("Pi emitted an invalid extension UI request", recoverable: true)
       return
     }
-    guard ["select", "confirm", "input", "editor"].contains(method) else { return }
-    if let stdin = stdinHandle, isRunning {
-      let response = JSONValue.object([
-        "type": .string("extension_ui_response"),
-        "id": .string(id),
-        "cancelled": .bool(true)
-      ])
-      try? stdin.write(contentsOf: Data((response.jsonString() + "\n").utf8))
+    if Self.interactiveUiMethods.contains(method) {
+      pendingUiRequestIds.insert(id)
+      onEvent?(.extensionUiRequest(record: .object(record)))
+      return
     }
-    let label = record["title"]?.stringValue ?? record["message"]?.stringValue ?? method
-    emitError("Pi extension UI request cancelled because CodePi does not yet support “\(label)”.", recoverable: true)
+    if Self.passiveUiMethods.contains(method) {
+      onEvent?(.extensionUiRequest(record: .object(record)))
+      return
+    }
+    // Unknown methods from a newer Pi are cancelled so extensions never hang.
+    writeExtensionUiLine(["id": .string(id), "cancelled": .bool(true)])
+  }
+
+  /// Answer a pending interactive extension UI request.
+  public func respondToExtensionUi(id: String, response: JSONValue) throws {
+    guard pendingUiRequestIds.remove(id) != nil else {
+      throw BridgeError("The extension UI request is no longer pending")
+    }
+    var fields: [String: JSONValue] = ["id": .string(id)]
+    let object = response.objectValue ?? [:]
+    if object["cancelled"]?.boolValue == true {
+      fields["cancelled"] = .bool(true)
+    } else {
+      if let value = object["value"]?.stringValue { fields["value"] = .string(value) }
+      if let confirmed = object["confirmed"]?.boolValue { fields["confirmed"] = .bool(confirmed) }
+      if fields.count == 1 { fields["cancelled"] = .bool(true) }
+    }
+    guard writeExtensionUiLine(fields) else {
+      throw BridgeError("Pi RPC process is not running")
+    }
+  }
+
+  @discardableResult
+  private func writeExtensionUiLine(_ fields: [String: JSONValue]) -> Bool {
+    guard let stdin = stdinHandle, isRunning else { return false }
+    var record = fields
+    record["type"] = .string("extension_ui_response")
+    let line = Data((JSONValue.object(record).jsonString() + "\n").utf8)
+    do {
+      try stdin.write(contentsOf: line)
+      return true
+    } catch {
+      return false
+    }
   }
 
   // MARK: - Settling, aborting, crashing
@@ -572,6 +615,8 @@ public final class PiRpcClient {
     stdinHandle = nil
     clearSettledFallback()
     activeToolOutput.removeAll()
+    if !pendingUiRequestIds.isEmpty { pendingUiRequestIds.removeAll() }
+    onEvent?(.extensionUiClear)
     pendingAgentEnd = false
     retryInProgress = false
     compactionInProgress = false

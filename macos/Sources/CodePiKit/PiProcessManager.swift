@@ -238,6 +238,13 @@ public final class PiProcessManager {
     try await ensureClient(threadId).getMessages()
   }
 
+  public func respondToExtensionUi(_ threadId: String, requestId: String, response: JSONValue) throws {
+    guard let client = clients[threadId] else {
+      throw BridgeError("The extension UI request is no longer pending")
+    }
+    try client.respondToExtensionUi(id: requestId, response: response)
+  }
+
   public func history(_ threadId: String) async throws -> JSONValue {
     let client = try await ensureClient(threadId)
     let history = try await client.getTree()
@@ -365,6 +372,10 @@ public final class PiProcessManager {
           "message": .string(message),
           "recoverable": .bool(recoverable)
         ]))
+      case .extensionUiRequest(let record):
+        self.emit(.object(["type": .string("extension-ui-request"), "threadId": id, "request": record]))
+      case .extensionUiClear:
+        self.emit(.object(["type": .string("extension-ui-clear"), "threadId": id]))
       case .processCrash(let detail, let stderr):
         if self.clients[threadId] === client { self.clients.removeValue(forKey: threadId) }
         let trimmed = stderr.trimmingCharacters(in: .whitespacesAndNewlines)

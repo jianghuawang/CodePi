@@ -29,7 +29,7 @@ import type {
 } from '../../shared/contracts'
 import { useOutsideClick } from '../hooks/useOutsideClick'
 
-type ContextSection = 'context' | 'commands' | 'capabilities' | 'prompts'
+export type ContextSection = 'context' | 'commands' | 'capabilities' | 'prompts'
 
 export interface ComposerContextMenuProps {
   threadId: string
@@ -38,6 +38,7 @@ export interface ComposerContextMenuProps {
   commands: PiCommand[]
   capabilities: PiCapability[]
   templates: PromptTemplate[]
+  initialSection?: ContextSection
   onInsert: (text: string) => void
   onAttach: (attachments: ComposerAttachment[]) => void | Promise<void>
   onCapabilitiesChanged: (result: OpenThreadResult) => void | Promise<void>
@@ -105,6 +106,7 @@ export function ComposerContextMenu({
   commands,
   capabilities,
   templates,
+  initialSection = 'context',
   onInsert,
   onAttach,
   onCapabilitiesChanged,
@@ -112,7 +114,7 @@ export function ComposerContextMenu({
   onClose
 }: ComposerContextMenuProps): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null)
-  const [section, setSection] = useState<ContextSection>('context')
+  const [section, setSection] = useState<ContextSection>(initialSection)
   const [query, setQuery] = useState('')
   const [recentFiles, setRecentFiles] = useState<WorkspaceFile[]>([])
   const [recentLoading, setRecentLoading] = useState(true)
@@ -241,36 +243,42 @@ export function ComposerContextMenu({
   }
 
   return (
-    <div className="composer-context-popover" role="dialog" aria-label="Add context" ref={rootRef}>
+    <div
+      className="composer-context-popover"
+      role="dialog"
+      aria-label={section === 'capabilities' ? 'Extensions and skills' : 'Add context'}
+      ref={rootRef}
+    >
       <div className="composer-context-heading">
         <div>
-          <strong>Add context</strong>
+          <strong>{section === 'capabilities' ? 'Extensions & skills' : 'Add context'}</strong>
           <span title={cwd}>{pathLeaf(cwd)}</span>
         </div>
         <button className="icon-button" onClick={onClose} aria-label="Close context menu">×</button>
       </div>
 
-      <div className="composer-context-tabs" role="tablist" aria-label="Context menu sections">
-        {([
-          ['context', 'Files'],
-          ['commands', 'Commands'],
-          ['capabilities', 'Agent'],
-          ['prompts', 'Prompts']
-        ] as const).map(([value, label]) => (
-          <button
-            key={value}
-            role="tab"
-            aria-selected={section === value}
-            className={section === value ? 'is-active' : ''}
-            onClick={() => {
-              setSection(value)
-              setQuery('')
-            }}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {section !== 'capabilities' && (
+        <div className="composer-context-tabs" role="tablist" aria-label="Context menu sections">
+          {([
+            ['context', 'Files'],
+            ['commands', 'Commands'],
+            ['prompts', 'Prompts']
+          ] as const).map(([value, label]) => (
+            <button
+              key={value}
+              role="tab"
+              aria-selected={section === value}
+              className={section === value ? 'is-active' : ''}
+              onClick={() => {
+                setSection(value)
+                setQuery('')
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {(section === 'commands' || section === 'capabilities') && (
         <label className="composer-context-search">
@@ -357,7 +365,12 @@ export function ComposerContextMenu({
                       >
                         <span className="capability-copy">
                           <strong>{capability.name}</strong>
-                          <small>{capability.description ?? sourceLabel(capability)}</small>
+                          <small>
+                            {[
+                              sourceLabel(capability) === capability.name ? undefined : sourceLabel(capability),
+                              capability.description
+                            ].filter(Boolean).join(' · ') || sourceLabel(capability)}
+                          </small>
                         </span>
                         <span className={`native-switch ${capability.enabled ? 'is-on' : ''} ${isBusy ? 'is-busy' : ''}`} aria-hidden="true">
                           <span />

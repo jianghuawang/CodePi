@@ -20,6 +20,7 @@ export const ipcChannels = {
   getCapabilities: 'codepi:get-capabilities',
   setCapabilityEnabled: 'codepi:set-capability-enabled',
   getCommands: 'codepi:get-commands',
+  respondExtensionUi: 'codepi:respond-extension-ui',
   compactThread: 'codepi:compact-thread',
   setAutoCompaction: 'codepi:set-auto-compaction',
   setAutoRetry: 'codepi:set-auto-retry',

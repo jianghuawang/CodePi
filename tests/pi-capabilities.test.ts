@@ -72,7 +72,7 @@ describe('Pi capability discovery', () => {
     await Promise.all([
       mkdir(join(agentDir, 'extensions'), { recursive: true }),
       mkdir(join(home, '.agents', 'skills', 'global-skill'), { recursive: true }),
-      mkdir(join(project, '.pi', 'extensions'), { recursive: true }),
+      mkdir(join(project, '.pi', 'extensions', 'my-tool'), { recursive: true }),
       mkdir(join(project, '.pi', 'skills', 'project-skill'), { recursive: true }),
       mkdir(join(packageRoot, 'extensions'), { recursive: true }),
       mkdir(join(packageRoot, 'skills', 'package-skill'), { recursive: true })
@@ -81,6 +81,7 @@ describe('Pi capability discovery', () => {
       writeFile(join(agentDir, 'extensions', 'user.ts'), 'export default () => {}\n'),
       writeFile(join(home, '.agents', 'skills', 'global-skill', 'SKILL.md'), '---\nname: global-skill\ndescription: Global test skill\n---\n'),
       writeFile(join(project, '.pi', 'extensions', 'project.ts'), 'export default () => {}\n'),
+      writeFile(join(project, '.pi', 'extensions', 'my-tool', 'index.ts'), 'export default () => {}\n'),
       writeFile(join(project, '.pi', 'skills', 'project-skill', 'SKILL.md'), '---\nname: project-skill\ndescription: Project test skill\n---\n'),
       writeFile(join(packageRoot, 'extensions', 'enabled.ts'), 'export default () => {}\n'),
       writeFile(join(packageRoot, 'extensions', 'disabled.ts'), 'export default () => {}\n'),
@@ -115,6 +116,7 @@ describe('Pi capability discovery', () => {
     const capabilities = await listPiCapabilities(record, settings)
 
     expect(capabilities.map((capability) => capability.name)).toEqual([
+      'my-tool',
       'project',
       'user',
       'enabled',
@@ -131,7 +133,7 @@ describe('Pi capability discovery', () => {
     const args = await buildCapabilitySpawnArgs(record, settings)
     expect(args.slice(0, 2)).toEqual(['--no-extensions', '--no-skills'])
     expect(args).not.toContain(disabled!.path)
-    expect(args.filter((value) => value === '--extension')).toHaveLength(3)
+    expect(args.filter((value) => value === '--extension')).toHaveLength(4)
     expect(args.filter((value) => value === '--skill')).toHaveLength(2)
   })
 })

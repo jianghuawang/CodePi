@@ -5,6 +5,7 @@ import {
   Image,
   Paperclip,
   Plus,
+  Puzzle,
   Send,
   Square,
   X
@@ -22,7 +23,7 @@ import type {
   ThreadStatus,
   WorkspaceFile
 } from '../../shared/contracts'
-import { ComposerContextMenu } from './ComposerContextMenu'
+import { ComposerContextMenu, type ContextSection } from './ComposerContextMenu'
 
 interface ComposerProps {
   threadId: string
@@ -35,6 +36,8 @@ interface ComposerProps {
   commands: PiCommand[]
   capabilities: PiCapability[]
   templates: PromptTemplate[]
+  /** Draft text pushed by a Pi extension (`set_editor_text`); applied once per nonce. */
+  externalDraft?: { text: string; nonce: number }
   onSend: (text: string, mode: DeliveryMode, attachments: ComposerAttachment[]) => Promise<void>
   onAbort: () => void
   onSetModel: (provider: string, modelId: string) => Promise<void>
@@ -94,6 +97,7 @@ export function Composer({
   commands,
   capabilities,
   templates,
+  externalDraft,
   onSend,
   onAbort,
   onSetModel,
@@ -104,6 +108,18 @@ export function Composer({
   const [value, setValue] = useState('')
   const [attachments, setAttachments] = useState<ComposerAttachment[]>([])
   const [contextOpen, setContextOpen] = useState(false)
+  const [contextSection, setContextSection] = useState<ContextSection>('context')
+  const [contextKey, setContextKey] = useState(0)
+
+  const toggleContext = (section: ContextSection) => {
+    if (contextOpen && contextSection === section) {
+      setContextOpen(false)
+    } else {
+      setContextSection(section)
+      setContextKey((key) => key + 1)
+      setContextOpen(true)
+    }
+  }
   const [fileSuggestions, setFileSuggestions] = useState<WorkspaceFile[]>([])
   const [sending, setSending] = useState(false)
   const [controlBusy, setControlBusy] = useState<'model' | 'thinking'>()
@@ -121,6 +137,14 @@ export function Composer({
     const query = (commandToken[1] ?? '').toLocaleLowerCase()
     return commands.filter((command) => command.name.toLocaleLowerCase().includes(query)).slice(0, 8)
   }, [commandToken, commands])
+
+  const appliedDraftNonce = useRef(0)
+  useEffect(() => {
+    if (!externalDraft || externalDraft.nonce === appliedDraftNonce.current) return
+    appliedDraftNonce.current = externalDraft.nonce
+    setValue(externalDraft.text)
+    window.requestAnimationFrame(() => textareaRef.current?.focus())
+  }, [externalDraft])
 
   const resize = () => {
     const textarea = textareaRef.current
@@ -285,21 +309,36 @@ export function Composer({
           <div className="composer-controls">
             <div className="composer-context-wrap">
               <button
-                className={`composer-add-context ${contextOpen ? 'is-active' : ''}`}
-                onClick={() => setContextOpen((open) => !open)}
-                title="Add files, commands, extensions, skills, or prompts"
+                className={`composer-add-context ${contextOpen && contextSection === 'context' ? 'is-active' : ''}`}
+                onClick={() => toggleContext('context')}
+                title="Add files, commands, or prompts"
                 aria-label="Add context"
               >
                 <Plus size={12} /> Context
               </button>
+              <button
+                className={`composer-add-context composer-capabilities ${contextOpen && contextSection === 'capabilities' ? 'is-active' : ''}`}
+                onClick={() => toggleContext('capabilities')}
+                title="Extensions and skills for this thread"
+                aria-label="Extensions and skills"
+              >
+                <Puzzle size={12} /> Extensions
+                {capabilities.length > 0 && (
+                  <span className="composer-capabilities-count">
+                    {capabilities.filter((capability) => capability.enabled).length}/{capabilities.length}
+                  </span>
+                )}
+              </button>
               {contextOpen && (
                 <ComposerContextMenu
+                  key={contextKey}
                   threadId={threadId}
                   cwd={cwd}
                   currentDraft={value}
                   commands={commands}
                   capabilities={capabilities}
                   templates={templates}
+                  initialSection={contextSection}
                   onInsert={insertAtCursor}
                   onAttach={addAttachments}
                   onCapabilitiesChanged={onRuntimeChanged}

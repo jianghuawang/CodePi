@@ -4,11 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AgentMessage,
   AssistantMessage,
+  ExtensionUiRequest,
+  ExtensionUiResponse,
   PiUsage,
   ToolResultMessage,
 } from '../../shared/contracts'
 import { collapseAttachedContext } from '../../shared/attachment-context'
 import type { LiveSegment, LiveToolSegment, LiveTurn } from '../ui-types'
+import { ExtensionUiRequestCard } from './ExtensionUi'
 import { Markdown } from './Markdown'
 
 interface TranscriptProps {
@@ -16,6 +19,9 @@ interface TranscriptProps {
   live?: LiveTurn
   theme: 'light' | 'dark'
   running: boolean
+  /** Pending interactive extension request, rendered as the last row. */
+  extensionRequest?: ExtensionUiRequest
+  onExtensionRespond?: (response: ExtensionUiResponse) => void
 }
 
 function formatCompactNumber(value: number | undefined): string | undefined {
@@ -266,9 +272,17 @@ function LiveMessage({ live, theme, running }: { live: LiveTurn; theme: 'light' 
   )
 }
 
-export function Transcript({ messages, live, theme, running }: TranscriptProps): React.JSX.Element {
+export function Transcript({
+  messages,
+  live,
+  theme,
+  running,
+  extensionRequest,
+  onExtensionRespond,
+}: TranscriptProps): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const isPinnedRef = useRef(true)
+  const scrolledRequestId = useRef<string | undefined>(undefined)
   const results = useMemo(() => {
     const map = new Map<string, ToolResultMessage>()
     messages.forEach((message) => {
@@ -290,11 +304,13 @@ export function Transcript({ messages, live, theme, running }: TranscriptProps):
     () => messages.filter((message) => message.role !== 'toolResult' || !groupedToolCallIds.has(message.toolCallId)),
     [groupedToolCallIds, messages],
   )
-  const count = rows.length + (live ? 1 : 0)
+  const liveIndex = live ? rows.length : -1
+  const cardIndex = extensionRequest ? rows.length + (live ? 1 : 0) : -1
+  const count = rows.length + (live ? 1 : 0) + (extensionRequest ? 1 : 0)
   const virtualizer = useVirtualizer({
     count,
     getScrollElement: () => scrollRef.current,
-    estimateSize: (index) => rows[index]?.role === 'user' ? 88 : 150,
+    estimateSize: (index) => index === cardIndex ? 240 : rows[index]?.role === 'user' ? 88 : 150,
     overscan: 6,
     measureElement: (element) => element.getBoundingClientRect().height,
   })
@@ -308,6 +324,14 @@ export function Transcript({ messages, live, theme, running }: TranscriptProps):
     const frame = window.requestAnimationFrame(() => virtualizer.scrollToIndex(count - 1, { align: 'end' }))
     return () => window.cancelAnimationFrame(frame)
   }, [count, liveSignature, virtualizer])
+
+  // A new question always scrolls into view, even when the user scrolled up.
+  useEffect(() => {
+    if (!extensionRequest || scrolledRequestId.current === extensionRequest.id) return
+    scrolledRequestId.current = extensionRequest.id
+    const frame = window.requestAnimationFrame(() => virtualizer.scrollToIndex(count - 1, { align: 'end' }))
+    return () => window.cancelAnimationFrame(frame)
+  }, [count, extensionRequest, virtualizer])
 
   if (count === 0) {
     return (
@@ -330,18 +354,21 @@ export function Transcript({ messages, live, theme, running }: TranscriptProps):
     >
       <div className="transcript-inner" style={{ height: `${virtualizer.getTotalSize()}px` }}>
         {virtualizer.getVirtualItems().map((virtualRow) => {
-          const isLive = virtualRow.index >= rows.length
+          const isCard = virtualRow.index === cardIndex
+          const isLive = !isCard && virtualRow.index === liveIndex
           return (
             <div
-              key={isLive ? 'live' : `${rows[virtualRow.index].role}-${rows[virtualRow.index].timestamp}-${virtualRow.index}`}
+              key={isCard ? `extension-${extensionRequest?.id}` : isLive ? 'live' : `${rows[virtualRow.index].role}-${rows[virtualRow.index].timestamp}-${virtualRow.index}`}
               data-index={virtualRow.index}
               ref={virtualizer.measureElement}
               className="virtual-row"
               style={{ transform: `translateY(${virtualRow.start}px)` }}
             >
-              {isLive && live
-                ? <LiveMessage live={live} theme={theme} running={running} />
-                : <MessageRow message={rows[virtualRow.index]} results={results} theme={theme} />}
+              {isCard && extensionRequest
+                ? <ExtensionUiRequestCard request={extensionRequest} onRespond={onExtensionRespond ?? (() => undefined)} />
+                : isLive && live
+                  ? <LiveMessage live={live} theme={theme} running={running} />
+                  : <MessageRow message={rows[virtualRow.index]} results={results} theme={theme} />}
             </div>
           )
         })}

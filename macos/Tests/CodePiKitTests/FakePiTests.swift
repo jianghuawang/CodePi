@@ -21,7 +21,18 @@ final class FakePiIntegrationTests: XCTestCase {
           continue
       t = cmd.get("type")
       i = cmd.get("id")
-      if t == "get_state":
+      if t == "extension_ui_response":
+          send({"type": "extension_ui_request", "id": "echo", "method": "notify",
+                "message": json.dumps(cmd), "notifyType": "info"})
+          continue
+      if t == "ask_ui":
+          send({"type": "response", "id": i, "command": t, "success": True})
+          send({"type": "extension_ui_request", "id": "ui-1", "method": "select",
+                "title": "Pick one", "options": ["alpha", "beta"]})
+      elif t == "ask_unknown":
+          send({"type": "response", "id": i, "command": t, "success": True})
+          send({"type": "extension_ui_request", "id": "ui-2", "method": "brand_new_method"})
+      elif t == "get_state":
           send({"type": "response", "id": i, "command": t, "success": True, "data": {
               "thinkingLevel": "off", "isStreaming": False, "isCompacting": False,
               "steeringMode": "all", "followUpMode": "all", "sessionId": "fake-session",
@@ -114,6 +125,65 @@ final class FakePiIntegrationTests: XCTestCase {
     } catch {
       XCTAssertEqual((error as? BridgeError)?.message, "nope")
     }
+    await client.stop()
+  }
+
+  func testExtensionUiSelectRoundTrip() async throws {
+    let client = try makeClient()
+    var selectRecord: JSONValue?
+    var echoedResponse: String?
+    let requested = expectation(description: "select request forwarded")
+    let echoed = expectation(description: "response echoed by fake pi")
+    client.onEvent = { event in
+      guard case .extensionUiRequest(let record) = event else { return }
+      switch record.objectValue?["method"]?.stringValue {
+      case "select":
+        selectRecord = record
+        requested.fulfill()
+      case "notify":
+        echoedResponse = record.objectValue?["message"]?.stringValue
+        echoed.fulfill()
+      default: break
+      }
+    }
+    try client.start()
+    _ = try await client.request(["type": .string("ask_ui")])
+    await fulfillment(of: [requested], timeout: 5)
+    XCTAssertEqual(selectRecord?.objectValue?["title"], .string("Pick one"))
+    XCTAssertEqual(selectRecord?.objectValue?["options"]?.arrayValue, [.string("alpha"), .string("beta")])
+
+    try client.respondToExtensionUi(id: "ui-1", response: .object(["value": .string("beta")]))
+    await fulfillment(of: [echoed], timeout: 5)
+    let echo = try XCTUnwrap(echoedResponse)
+    XCTAssertTrue(echo.contains("\"id\": \"ui-1\""), "fake pi should receive the correlated response: \(echo)")
+    XCTAssertTrue(echo.contains("\"value\": \"beta\""), "fake pi should receive the selected value: \(echo)")
+
+    // The same request must not be answerable twice.
+    XCTAssertThrowsError(try client.respondToExtensionUi(id: "ui-1", response: .object([:])))
+    await client.stop()
+  }
+
+  func testUnknownExtensionUiMethodIsAutoCancelled() async throws {
+    let client = try makeClient()
+    var forwardedMethods: [String] = []
+    var echoedResponse: String?
+    let echoed = expectation(description: "auto-cancel echoed by fake pi")
+    client.onEvent = { event in
+      guard case .extensionUiRequest(let record) = event else { return }
+      let method = record.objectValue?["method"]?.stringValue ?? ""
+      forwardedMethods.append(method)
+      if method == "notify" {
+        echoedResponse = record.objectValue?["message"]?.stringValue
+        echoed.fulfill()
+      }
+    }
+    try client.start()
+    _ = try await client.request(["type": .string("ask_unknown")])
+    await fulfillment(of: [echoed], timeout: 5)
+    XCTAssertFalse(forwardedMethods.contains("brand_new_method"), "unknown methods must not reach the renderer")
+    let echo = try XCTUnwrap(echoedResponse)
+    XCTAssertTrue(echo.contains("\"id\": \"ui-2\""))
+    XCTAssertTrue(echo.contains("\"cancelled\": true"))
     await client.stop()
   }
 

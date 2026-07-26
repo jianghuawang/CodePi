@@ -79,6 +79,10 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     fatalError("MainWindowController is created in code")
   }
 
+  @objc func zoomPageIn(_ sender: Any?) { WebViewZoom.zoomIn(webView) }
+  @objc func zoomPageOut(_ sender: Any?) { WebViewZoom.zoomOut(webView) }
+  @objc func resetPageZoom(_ sender: Any?) { WebViewZoom.reset(webView) }
+
   func windowDidResize(_ notification: Notification) {
     repositionTrafficLights()
   }

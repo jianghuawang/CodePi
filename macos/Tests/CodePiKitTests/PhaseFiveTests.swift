@@ -170,6 +170,49 @@ final class CapabilityDiscoveryTests: XCTestCase {
     XCTAssertEqual(filtered, ["/base/a/one.ts", "/base/b/three.ts"])
   }
 
+  func testCapabilityDisplayNamesSkipGenericPathComponents() {
+    // Bundled npm package entry points resolve to the package directory.
+    XCTAssertEqual(
+      CapabilityDiscovery.capabilityDisplayName(
+        path: "/x/npm/node_modules/@scope/pi-rewind/dist/index.js",
+        packageName: "@scope/pi-rewind"
+      ),
+      "pi-rewind"
+    )
+    XCTAssertEqual(
+      CapabilityDiscovery.capabilityDisplayName(
+        path: "/x/npm/node_modules/context-mode/extension.js",
+        packageName: "context-mode"
+      ),
+      "context-mode"
+    )
+    // Meaningful file names are kept as-is.
+    XCTAssertEqual(
+      CapabilityDiscovery.capabilityDisplayName(path: "/home/.pi/agent/extensions/hello.ts", packageName: nil),
+      "hello"
+    )
+    // A generic name with no meaningful ancestors falls back to the package.
+    XCTAssertEqual(
+      CapabilityDiscovery.capabilityDisplayName(
+        path: "/x/npm/node_modules/@scope/dist/index.js",
+        packageName: "npm:@scope/tools@1.2.3"
+      ),
+      "tools"
+    )
+    // Skills named via SKILL.md use their directory.
+    XCTAssertEqual(
+      CapabilityDiscovery.capabilityDisplayName(path: "/home/.pi/agent/skills/greet/SKILL.md", packageName: nil),
+      "greet"
+    )
+  }
+
+  func testPackageDisplayNames() {
+    XCTAssertEqual(CapabilityDiscovery.packageDisplayName("npm:@scope/pkg@2.0.0"), "pkg")
+    XCTAssertEqual(CapabilityDiscovery.packageDisplayName("pi-web-access"), "pi-web-access")
+    XCTAssertEqual(CapabilityDiscovery.packageDisplayName("https://github.com/acme/pi-tools.git"), "pi-tools")
+    XCTAssertEqual(CapabilityDiscovery.packageDisplayName("~/dev/local-pack"), "local-pack")
+  }
+
   func testDiscoversAutoResourcesAndBuildsSpawnArgs() async throws {
     let home = FileManager.default.temporaryDirectory
       .appendingPathComponent("codepi-cap-\(UUID().uuidString)").path

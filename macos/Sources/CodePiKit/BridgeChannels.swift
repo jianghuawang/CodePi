@@ -17,6 +17,7 @@ public enum BridgeChannels {
   public static let getCapabilities = "codepi:get-capabilities"
   public static let setCapabilityEnabled = "codepi:set-capability-enabled"
   public static let getCommands = "codepi:get-commands"
+  public static let respondExtensionUi = "codepi:respond-extension-ui"
   public static let compactThread = "codepi:compact-thread"
   public static let setAutoCompaction = "codepi:set-auto-compaction"
   public static let setAutoRetry = "codepi:set-auto-retry"

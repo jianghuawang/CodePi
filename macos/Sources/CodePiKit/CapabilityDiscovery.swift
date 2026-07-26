@@ -495,14 +495,61 @@ public enum CapabilityDiscovery {
     return (field("name"), description == ">" || description == "|" ? nil : description)
   }
 
+  /// Path components that carry no meaning as a display name.
+  private static let genericNameComponents: Set<String> = [
+    "index", "main", "extension", "plugin", "dist", "lib", "build", "out", "src", "esm", "cjs"
+  ]
+
+  /// Derive a human-friendly capability name from its file path. Bundler
+  /// entry points like `dist/index.js` or `extension.js` say nothing about the
+  /// extension, so walk from the file stem up through parent directories until
+  /// something non-generic appears, then fall back to the package name.
+  static func capabilityDisplayName(path: String, packageName: String?) -> String {
+    let nsPath = path as NSString
+    let stem = (nsPath.lastPathComponent as NSString).deletingPathExtension
+    var candidates: [String] = stem == "SKILL" ? [] : [stem]
+    var directory = nsPath.deletingLastPathComponent
+    while true {
+      let component = (directory as NSString).lastPathComponent
+      if component.isEmpty || component == "/" || component.hasPrefix(".") || component.hasPrefix("@")
+        || ["extensions", "skills", "node_modules", "npm"].contains(component) {
+        break
+      }
+      candidates.append(component)
+      directory = (directory as NSString).deletingLastPathComponent
+    }
+    if let meaningful = candidates.first(where: { !genericNameComponents.contains($0.lowercased()) }) {
+      return meaningful
+    }
+    if let packageName, !packageName.isEmpty { return packageDisplayName(packageName) }
+    return candidates.first ?? stem
+  }
+
+  /// `npm:@scope/name@1.2.3` → `name`; git URLs and local paths → basename.
+  static func packageDisplayName(_ source: String) -> String {
+    var value = source
+    if value.hasPrefix("npm:") { value = String(value.dropFirst(4)) }
+    if value.contains("://") || value.hasPrefix("git@") {
+      value = (value as NSString).lastPathComponent
+      if value.hasSuffix(".git") { value = String(value.dropLast(4)) }
+      return value.isEmpty ? source : value
+    }
+    if value.hasPrefix("@"), let slash = value.firstIndex(of: "/") {
+      value = String(value[value.index(after: slash)...])
+    } else if value.contains("/") {
+      value = (value as NSString).lastPathComponent
+    }
+    if let at = value.lastIndex(of: "@"), at != value.startIndex {
+      value = String(value[..<at])
+    }
+    return value.isEmpty ? source : value
+  }
+
   static func toCapability(_ candidate: Candidate, disabled: Set<String>) -> JSONValue {
     let path = canonical(candidate.path)
     let id = capabilityId(kind: candidate.kind, realPath: path)
     let metadata = candidate.kind == "skill" ? skillMetadata(path: path) : (name: nil, description: nil)
-    let baseName = (path as NSString).lastPathComponent
-    let fallbackName = baseName == "SKILL.md"
-      ? ((path as NSString).deletingLastPathComponent as NSString).lastPathComponent
-      : (baseName as NSString).deletingPathExtension
+    let fallbackName = capabilityDisplayName(path: path, packageName: candidate.packageName)
     let trimmedName = metadata.name?.trimmingCharacters(in: .whitespaces)
     let name = trimmedName?.isEmpty == false ? trimmedName! : fallbackName
     var object: [String: JSONValue] = [

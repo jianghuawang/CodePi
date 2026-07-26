@@ -69,6 +69,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     window.center()
   }
 
+  @objc func zoomPageIn(_ sender: Any?) { WebViewZoom.zoomIn(webView) }
+  @objc func zoomPageOut(_ sender: Any?) { WebViewZoom.zoomOut(webView) }
+  @objc func resetPageZoom(_ sender: Any?) { WebViewZoom.reset(webView) }
+
   @available(*, unavailable)
   required init?(coder: NSCoder) {
     fatalError("SettingsWindowController is created in code")
