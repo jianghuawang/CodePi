@@ -12,6 +12,7 @@ import type {
   PiCapability,
   PromptTemplate,
   ProjectRecord,
+  SessionTreeNode,
   ThinkingLevel,
   ThreadEvent,
   ThreadRecord,
@@ -62,6 +63,19 @@ function findToolIndex(segments: Record<number, LiveSegment>, toolCallId?: strin
   if (found) return Number(found[0])
   const indexes = Object.keys(segments).map(Number)
   return indexes.length ? Math.max(...indexes) + 1 : 0
+}
+
+/** Locate the session entry that produced a transcript message, by role and timestamp. */
+function findMessageEntryId(tree: SessionTreeNode[], message: AgentMessage): string | undefined {
+  for (const node of tree) {
+    const candidate = node.entry.message
+    if (candidate && candidate.role === message.role && candidate.timestamp === message.timestamp) {
+      return node.entry.id
+    }
+    const nested = findMessageEntryId(node.children, message)
+    if (nested) return nested
+  }
+  return undefined
 }
 
 function makeTool(existing: LiveSegment | undefined, id = '', name = ''): LiveToolSegment {
@@ -573,7 +587,6 @@ export function App(): React.JSX.Element {
         <ThreadHeader
           key={selectedThread.id}
           thread={selectedThread}
-          tree={runtime.tree}
           isGit={Boolean(selectedProject?.isGit)}
           projectId={selectedThread.projectId}
           state={runtime.state}
@@ -582,15 +595,6 @@ export function App(): React.JSX.Element {
           workspaceOpen={Boolean(selectedDock?.open)}
           terminalOpen={terminalOpen}
           onTabChange={(tab) => setTabByThread((current) => ({ ...current, [selectedThread.id]: tab }))}
-          onLoadHistory={async () => {
-            const history = await window.codePi.getHistory(selectedThread.id)
-            setRuntimes((current) => ({ ...current, [selectedThread.id]: { ...current[selectedThread.id], tree: history.tree } }))
-          }}
-          onBranch={async (entryId) => {
-            const thread = await window.codePi.branchThread(selectedThread.id, entryId)
-            setThreads((current) => [...current, thread])
-            await loadThread(thread.id)
-          }}
           onOpenEditor={() => void window.codePi.openInEditor(selectedThread.id)}
           onToggleTerminal={() => toggleTerminal(selectedThread.id)}
           onToggleWorkspace={() => setDockByThread((current) => ({
@@ -644,6 +648,14 @@ export function App(): React.JSX.Element {
                 if (pendingExtensionRequest) {
                   respondToExtensionUi(selectedThread.id, pendingExtensionRequest.id, response)
                 }
+              }}
+              onBranch={async (message) => {
+                const history = await window.codePi.getHistory(selectedThread.id)
+                const entryId = findMessageEntryId(history.tree, message)
+                if (!entryId) throw new Error('This message is not in the session history yet')
+                const thread = await window.codePi.branchThread(selectedThread.id, entryId)
+                setThreads((current) => [...current, thread])
+                await loadThread(thread.id)
               }}
             />
             {extensionUi && <ExtensionUiPanel ui={extensionUi} placement="aboveEditor" />}

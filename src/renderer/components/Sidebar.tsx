@@ -1,11 +1,13 @@
 import {
   Archive,
+  ArchiveRestore,
   ChevronDown,
   ChevronRight,
   CircleDot,
   Folder,
   FolderPlus,
   Pin,
+  PinOff,
   Plus,
   Search,
   Settings,
@@ -56,6 +58,7 @@ function ThreadItem({
 }: ThreadItemProps): React.JSX.Element {
   const relativeTime = useRelativeTime(thread.deletedAt ?? thread.updatedAt)
   const deleted = thread.deletedAt != null
+  const { onSetThreadPinned, onSetThreadArchived } = actions
 
   return (
     <div
@@ -91,7 +94,37 @@ function ThreadItem({
         </span>
         <span className="thread-time">{relativeTime}</span>
       </button>
-      <ThreadActionsMenu thread={thread} compact {...actions} />
+      <span className="thread-hover-actions">
+        {!deleted && onSetThreadPinned ? (
+          <button
+            className="thread-quick"
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              void onSetThreadPinned(thread, !thread.pinned)
+            }}
+            title={thread.pinned ? 'Unpin thread' : 'Pin thread'}
+            aria-label={thread.pinned ? `Unpin ${thread.title}` : `Pin ${thread.title}`}
+          >
+            {thread.pinned ? <PinOff size={12} aria-hidden="true" /> : <Pin size={12} aria-hidden="true" />}
+          </button>
+        ) : null}
+        {!deleted && onSetThreadArchived ? (
+          <button
+            className="thread-quick"
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              void onSetThreadArchived(thread, !thread.archived)
+            }}
+            title={thread.archived ? 'Unarchive thread' : 'Archive thread'}
+            aria-label={thread.archived ? `Unarchive ${thread.title}` : `Archive ${thread.title}`}
+          >
+            {thread.archived ? <ArchiveRestore size={12} aria-hidden="true" /> : <Archive size={12} aria-hidden="true" />}
+          </button>
+        ) : null}
+        <ThreadActionsMenu thread={thread} compact {...actions} />
+      </span>
     </div>
   )
 }

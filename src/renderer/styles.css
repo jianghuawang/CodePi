@@ -638,136 +638,6 @@ select:focus-visible {
   justify-content: center;
 }
 
-.history-wrap {
-  position: relative;
-}
-
-.history-popover {
-  position: absolute;
-  top: 34px;
-  right: 0;
-  width: 360px;
-  max-height: min(520px, calc(100vh - 115px));
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-popover);
-}
-
-.popover-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 13px 14px 11px;
-  border-bottom: 1px solid var(--border);
-}
-
-.popover-heading strong,
-.popover-heading span {
-  display: block;
-}
-
-.popover-heading strong {
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.popover-heading span {
-  margin-top: 3px;
-  color: var(--text-tertiary);
-  font-size: 10px;
-}
-
-.popover-heading svg {
-  margin-top: 2px;
-  color: var(--text-tertiary);
-}
-
-.history-tree {
-  min-height: 70px;
-  overflow-y: auto;
-  padding: 6px;
-}
-
-.history-node {
-  position: relative;
-  width: 100%;
-  min-height: 33px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding-top: 5px;
-  padding-right: 8px;
-  padding-bottom: 5px;
-  border-radius: 6px;
-  text-align: left;
-  background: transparent;
-}
-
-.history-node:not(.is-passive):hover {
-  background: var(--surface-hover);
-}
-
-.history-node:disabled {
-  color: inherit;
-}
-
-.history-node-dot {
-  position: relative;
-  z-index: 1;
-  width: 7px;
-  height: 7px;
-  flex: 0 0 7px;
-  border: 2px solid var(--surface-raised);
-  border-radius: 50%;
-  background: var(--text-tertiary);
-  box-shadow: 0 0 0 1px var(--border-strong);
-}
-
-.history-node-dot.is-branch {
-  background: var(--accent);
-}
-
-.history-rail {
-  position: absolute;
-  top: -8px;
-  bottom: -8px;
-  left: calc(15px + var(--depth, 0px));
-  width: 1px;
-  background: var(--border);
-}
-
-.history-node-copy {
-  min-width: 0;
-  display: flex;
-  flex: 1;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 7px;
-}
-
-.history-node-copy > span {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-secondary);
-  font-size: 11px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.history-node:not(.is-passive):hover .history-node-copy > span {
-  color: var(--text);
-}
-
-.history-node-copy time {
-  flex: 0 0 auto;
-  color: var(--text-tertiary);
-  font-size: 9px;
-}
-
 .popover-empty {
   padding: 25px 12px;
   color: var(--text-tertiary);
@@ -879,6 +749,42 @@ select:focus-visible {
 .message-user .message-label {
   width: min(82%, 660px);
   text-align: right;
+}
+
+.message-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 6px;
+  opacity: 0;
+}
+
+.message:hover .message-actions,
+.message-actions:focus-within,
+.message-actions.is-active {
+  opacity: 1;
+}
+
+.message-action {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--text-tertiary);
+  background: transparent;
+}
+
+.message-action:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.message-action-error {
+  margin-left: 4px;
+  color: var(--red);
+  font-size: 10px;
 }
 
 .user-bubble {
@@ -2760,15 +2666,41 @@ select:focus-visible {
 }
 
 /* Thread action menus ------------------------------------------------------ */
-.thread-item-wrap > .thread-actions {
+.thread-hover-actions {
   position: absolute;
   z-index: 5;
   top: 3px;
   right: 3px;
+  display: flex;
+  align-items: center;
+  gap: 1px;
 }
 
-.thread-item-wrap > .thread-actions.is-open {
+.thread-hover-actions:has(.thread-actions.is-open) {
   z-index: 120;
+}
+
+.thread-quick {
+  width: 23px;
+  height: 23px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--text-secondary);
+  background: transparent;
+  opacity: 0;
+}
+
+.thread-item-wrap:hover .thread-quick,
+.thread-hover-actions:has(.thread-actions.is-open) .thread-quick,
+.thread-quick:focus-visible {
+  opacity: 1;
+}
+
+.thread-quick:hover {
+  color: var(--text);
+  background: var(--surface-hover);
 }
 
 .thread-item-wrap .thread-more {

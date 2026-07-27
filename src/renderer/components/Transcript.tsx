@@ -1,5 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
-import { ChevronRight, TerminalSquare } from 'lucide-react'
+import { Check, ChevronRight, Copy, GitBranch, TerminalSquare } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
   AgentMessage,
@@ -22,6 +22,8 @@ interface TranscriptProps {
   /** Pending interactive extension request, rendered as the last row. */
   extensionRequest?: ExtensionUiRequest
   onExtensionRespond?: (response: ExtensionUiResponse) => void
+  /** Branch a new thread from this message. Shown on user and assistant rows. */
+  onBranch?: (message: AgentMessage) => Promise<void>
 }
 
 function formatCompactNumber(value: number | undefined): string | undefined {
@@ -162,20 +164,120 @@ function renderCustomContent(message: Extract<AgentMessage, { role: 'custom' }>)
     .join('\n')
 }
 
+/** The Swift shell serves codepi:// pages, where navigator.clipboard may be unavailable. */
+async function copyText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return
+    } catch {
+      // Fall through to the textarea path.
+    }
+  }
+  const area = document.createElement('textarea')
+  area.value = text
+  area.setAttribute('readonly', '')
+  area.style.position = 'fixed'
+  area.style.opacity = '0'
+  document.body.appendChild(area)
+  area.select()
+  try {
+    document.execCommand('copy')
+  } finally {
+    area.remove()
+  }
+}
+
+function messageCopyText(message: AgentMessage): string {
+  if (message.role === 'user') {
+    if (typeof message.content === 'string') return message.content
+    return message.content
+      .map((content) => content.type === 'text' ? content.text : `[${content.mimeType ?? 'image'}]`)
+      .join('\n')
+  }
+  if (message.role === 'assistant') {
+    return message.content
+      .filter((content) => content.type === 'text')
+      .map((content) => content.text)
+      .join('\n\n')
+  }
+  return ''
+}
+
+function MessageActions({
+  message,
+  onBranch,
+}: {
+  message: AgentMessage
+  onBranch?: (message: AgentMessage) => Promise<void>
+}): React.JSX.Element {
+  const [busy, setBusy] = useState(false)
+  const [copied, setCopied] = useState(false)
+  const [error, setError] = useState<string>()
+  return (
+    <div className={`message-actions ${busy || copied ? 'is-active' : ''}`}>
+      <button
+        className="message-action"
+        type="button"
+        title="Copy message"
+        aria-label="Copy message"
+        onClick={async () => {
+          setError(undefined)
+          try {
+            await copyText(messageCopyText(message))
+            setCopied(true)
+            window.setTimeout(() => setCopied(false), 1600)
+          } catch (reason) {
+            setError(reason instanceof Error ? reason.message : String(reason))
+          }
+        }}
+      >
+        {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+      </button>
+      {onBranch && (
+        <button
+          className="message-action"
+          type="button"
+          disabled={busy}
+          title="Branch into a new thread from here"
+          aria-label="Branch into a new thread from here"
+          onClick={async () => {
+            setBusy(true)
+            setError(undefined)
+            try {
+              await onBranch(message)
+            } catch (reason) {
+              setError(reason instanceof Error ? reason.message : String(reason))
+            } finally {
+              setBusy(false)
+            }
+          }}
+        >
+          {busy ? <span className="mini-spinner" aria-label="Branching" /> : <GitBranch size={12} aria-hidden="true" />}
+        </button>
+      )}
+      {error && <span className="message-action-error" role="alert">{error}</span>}
+    </div>
+  )
+}
+
 function MessageRow({
   message,
   results,
   theme,
+  onBranch,
 }: {
   message: AgentMessage
   results: Map<string, ToolResultMessage>
   theme: 'light' | 'dark'
+  onBranch?: (message: AgentMessage) => Promise<void>
 }): React.JSX.Element | null {
   if (message.role === 'user') {
     return (
       <article className="message message-user">
         <div className="message-label">You</div>
         <div className="user-bubble">{renderUserContent(message)}</div>
+        <MessageActions message={message} onBranch={onBranch} />
       </article>
     )
   }
@@ -186,6 +288,7 @@ function MessageRow({
         <div className="assistant-content">{assistantContent(message, results, theme)}</div>
         {message.errorMessage && <div className="assistant-error" role="alert">{message.errorMessage}</div>}
         <UsageLine usage={message.usage} />
+        <MessageActions message={message} onBranch={onBranch} />
       </article>
     )
   }
@@ -279,6 +382,7 @@ export function Transcript({
   running,
   extensionRequest,
   onExtensionRespond,
+  onBranch,
 }: TranscriptProps): React.JSX.Element {
   const scrollRef = useRef<HTMLDivElement>(null)
   const isPinnedRef = useRef(true)
@@ -368,7 +472,7 @@ export function Transcript({
                 ? <ExtensionUiRequestCard request={extensionRequest} onRespond={onExtensionRespond ?? (() => undefined)} />
                 : isLive && live
                   ? <LiveMessage live={live} theme={theme} running={running} />
-                  : <MessageRow message={rows[virtualRow.index]} results={results} theme={theme} />}
+                  : <MessageRow message={rows[virtualRow.index]} results={results} theme={theme} onBranch={onBranch} />}
             </div>
           )
         })}
