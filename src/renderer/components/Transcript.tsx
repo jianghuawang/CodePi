@@ -10,6 +10,7 @@ import type {
   ToolResultMessage,
 } from '../../shared/contracts'
 import { collapseAttachedContext } from '../../shared/attachment-context'
+import { isBranchableMessage } from '../../shared/branchable-message'
 import type { LiveSegment, LiveToolSegment, LiveTurn } from '../ui-types'
 import { ExtensionUiRequestCard } from './ExtensionUi'
 import { Markdown } from './Markdown'
@@ -22,7 +23,7 @@ interface TranscriptProps {
   /** Pending interactive extension request, rendered as the last row. */
   extensionRequest?: ExtensionUiRequest
   onExtensionRespond?: (response: ExtensionUiResponse) => void
-  /** Branch a new thread from this message. Shown on user and assistant rows. */
+  /** Branch a new thread from this message. Shown on user prompts and final assistant responses only. */
   onBranch?: (message: AgentMessage) => Promise<void>
 }
 
@@ -472,7 +473,18 @@ export function Transcript({
                 ? <ExtensionUiRequestCard request={extensionRequest} onRespond={onExtensionRespond ?? (() => undefined)} />
                 : isLive && live
                   ? <LiveMessage live={live} theme={theme} running={running} />
-                  : <MessageRow message={rows[virtualRow.index]} results={results} theme={theme} onBranch={onBranch} />}
+                  : (
+                      <MessageRow
+                        message={rows[virtualRow.index]}
+                        results={results}
+                        theme={theme}
+                        onBranch={
+                          onBranch && isBranchableMessage(rows[virtualRow.index], virtualRow.index, rows)
+                            ? onBranch
+                            : undefined
+                        }
+                      />
+                    )}
             </div>
           )
         })}

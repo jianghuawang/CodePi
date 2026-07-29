@@ -4,26 +4,40 @@ export interface PaneResizeHandleProps {
   label: string
   /** Which edge of the parent pane the handle sits on. */
   edge: 'start' | 'end'
+  /**
+   * `horizontal` resizes width (default). `vertical` resizes height — used by
+   * bottom drawers such as the terminal.
+   */
+  direction?: 'horizontal' | 'vertical'
   minWidth: number
-  maxWidth: (containerWidth: number) => number
-  onResize: (width: number) => void
+  maxWidth: (containerSize: number) => number
+  onResize: (size: number) => void
   onReset: () => void
 }
 
 interface DragState {
   pointerId: number
-  startX: number
-  startWidth: number
-  containerWidth: number
+  startPointer: number
+  startSize: number
+  containerSize: number
 }
 
 /**
- * Vertical drag handle that resizes its parent pane within the parent's container.
- * Widths are measured at drag start, so the pane may be sized by any CSS default.
+ * Drag handle that resizes its parent pane within the parent's container.
+ * Sizes are measured at drag start, so the pane may be sized by any CSS default.
  */
-export function PaneResizeHandle({ label, edge, minWidth, maxWidth, onResize, onReset }: PaneResizeHandleProps): React.JSX.Element {
+export function PaneResizeHandle({
+  label,
+  edge,
+  direction = 'horizontal',
+  minWidth,
+  maxWidth,
+  onResize,
+  onReset,
+}: PaneResizeHandleProps): React.JSX.Element {
   const drag = useRef<DragState | undefined>(undefined)
   const [dragging, setDragging] = useState(false)
+  const vertical = direction === 'vertical'
 
   const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return
@@ -32,11 +46,13 @@ export function PaneResizeHandle({ label, edge, minWidth, maxWidth, onResize, on
     if (!pane || !container) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
+    const paneRect = pane.getBoundingClientRect()
+    const containerRect = container.getBoundingClientRect()
     drag.current = {
       pointerId: event.pointerId,
-      startX: event.clientX,
-      startWidth: pane.getBoundingClientRect().width,
-      containerWidth: container.getBoundingClientRect().width
+      startPointer: vertical ? event.clientY : event.clientX,
+      startSize: vertical ? paneRect.height : paneRect.width,
+      containerSize: vertical ? containerRect.height : containerRect.width,
     }
     setDragging(true)
   }
@@ -44,9 +60,10 @@ export function PaneResizeHandle({ label, edge, minWidth, maxWidth, onResize, on
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const state = drag.current
     if (!state || state.pointerId !== event.pointerId) return
-    const delta = event.clientX - state.startX
-    const raw = state.startWidth + (edge === 'end' ? delta : -delta)
-    const limit = Math.max(minWidth, maxWidth(state.containerWidth))
+    const pointer = vertical ? event.clientY : event.clientX
+    const delta = pointer - state.startPointer
+    const raw = state.startSize + (edge === 'end' ? delta : -delta)
+    const limit = Math.max(minWidth, maxWidth(state.containerSize))
     onResize(Math.round(Math.min(limit, Math.max(minWidth, raw))))
   }
 
@@ -58,9 +75,9 @@ export function PaneResizeHandle({ label, edge, minWidth, maxWidth, onResize, on
 
   return (
     <div
-      className={`pane-resize-handle is-${edge} ${dragging ? 'is-dragging' : ''}`}
+      className={`pane-resize-handle is-${edge} is-${direction} ${dragging ? 'is-dragging' : ''}`}
       role="separator"
-      aria-orientation="vertical"
+      aria-orientation={vertical ? 'horizontal' : 'vertical'}
       aria-label={label}
       title="Drag to resize · double-click to reset"
       onPointerDown={onPointerDown}

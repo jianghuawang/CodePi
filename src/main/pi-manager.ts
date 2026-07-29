@@ -11,6 +11,7 @@ import type {
 } from '../shared/contracts'
 import { attachedPathBlock, attachedTextBlock } from '../shared/attachment-context'
 import type { PiImageContent } from '../shared/pi-rpc-types'
+import { resolvePiAgentProfile } from '../shared/pi-profiles'
 import { buildPiCapabilitySpawnArgs } from './pi-capabilities'
 import { PiRpcClient } from './pi-rpc'
 import { environmentForPi } from './pi-validation'
@@ -70,14 +71,20 @@ export class PiProcessManager {
     let client = this.clients.get(threadId)
     if (!client) {
       const settings = this.store.snapshot().settings
+      const profile = resolvePiAgentProfile(settings, thread.piProfileId)
+      const threadSettings = {
+        ...settings,
+        piPath: profile.path,
+        activePiProfileId: profile.id
+      }
       const created = new PiRpcClient({
-        piPath: settings.piPath,
+        piPath: profile.path,
         cwd: thread.cwd,
         env: environmentForPi(settings.env),
         ...(thread.sessionFile ? { session: thread.sessionFile } : {}),
         ...(!thread.sessionFile && settings.defaultModel ? { model: settings.defaultModel } : {}),
         requestTimeoutMs: 30_000,
-        extraArgs: await buildPiCapabilitySpawnArgs(thread, settings)
+        extraArgs: await buildPiCapabilitySpawnArgs(thread, threadSettings)
       })
       client = created
       this.attach(threadId, client)

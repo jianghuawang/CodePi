@@ -20,6 +20,7 @@ const thread: ThreadRecord = {
   status: 'idle',
   createdAt: 1,
   updatedAt: 1,
+  piProfileId: 'default',
   pinned: false,
   archived: false,
   unread: false,

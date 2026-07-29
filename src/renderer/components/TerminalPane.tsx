@@ -206,7 +206,10 @@ export function TerminalPane({ threadId, theme, active = true }: TerminalPanePro
   }, [generation, threadId])
 
   return (
-    <section className={`workspace-terminal-pane ${active ? 'is-active' : ''}`} aria-label="Terminal">
+    <section
+      className={`workspace-terminal-pane ${active ? 'is-active' : ''} ${error ? 'has-error' : ''}`}
+      aria-label="Terminal"
+    >
       <header className="workspace-terminal-toolbar">
         <span><TerminalSquare size={12} aria-hidden="true" /> Terminal</span>
         <div>

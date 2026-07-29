@@ -36,6 +36,8 @@ export interface ThreadRecord {
   status: ThreadStatus
   createdAt: number
   updatedAt: number
+  /** Named Pi agent profile assigned to this thread. */
+  piProfileId: string
   sessionFile?: string
   lastError?: string
   worktree?: WorktreeRecord
@@ -72,8 +74,20 @@ export interface UsageLedgerEntry {
   cost: number
 }
 
+/** Named Pi executable that CodePi can switch between globally. */
+export interface PiAgentProfile {
+  id: string
+  name: string
+  path: string
+}
+
 export interface AppSettings {
+  /** Active executable path; always mirrors the selected profile's path. */
   piPath: string
+  /** Id of the selected entry in `piProfiles`. */
+  activePiProfileId: string
+  /** Saved Pi executables (Default, ecommerce-pi, …). */
+  piProfiles: PiAgentProfile[]
   defaultModel: string
   theme: ThemeMode
   env: Record<string, string>
@@ -449,6 +463,8 @@ export interface BootstrapData {
 export interface CreateThreadInput {
   projectId: string
   title?: string
+  /** Profile selected in the New Thread sheet. Branches inherit their source profile. */
+  piProfileId?: string
   isolated: boolean
   branchFrom?: { sourceThreadId: string; entryId: string }
 }

@@ -9,6 +9,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="$ROOT/macos/build/CodePi.app"
 CONFIGURATION="${CONFIGURATION:-release}"
+VERSION="${CODEPI_VERSION:-$(node -p "require('$ROOT/package.json').version")}"
 
 if [[ "${1:-}" != "--skip-web" ]]; then
   (cd "$ROOT" && npm run build:web)
@@ -38,7 +39,7 @@ cp -R "$ROOT/out/web" "$APP_DIR/Contents/Resources/web"
 cp "$ROOT/out/bridge/codepi-shim.js" "$APP_DIR/Contents/Resources/codepi-shim.js"
 cp "$ICNS" "$APP_DIR/Contents/Resources/AppIcon.icns"
 
-cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
+cat > "$APP_DIR/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -56,7 +57,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.3.0</string>
+  <string>${VERSION}</string>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>LSMinimumSystemVersion</key>

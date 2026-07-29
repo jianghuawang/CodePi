@@ -9,6 +9,7 @@ import type {
   ThemeMode,
   ViewBounds
 } from '../shared/contracts'
+import { MAX_PI_PROFILES, normalizePiAgentSelection } from '../shared/pi-profiles'
 import { normalizeTags } from '../shared/tags'
 
 export function requireString(
@@ -57,6 +58,9 @@ export function parseCreateThreadInput(value: unknown): CreateThreadInput {
     ...(value.title === undefined
       ? {}
       : { title: requireString(value.title, 'title', { max: 240, allowEmpty: true }) }),
+    ...(value.piProfileId === undefined
+      ? {}
+      : { piProfileId: requireId(value.piProfileId, 'Pi agent profile') }),
     isolated: requireBoolean(value.isolated, 'isolated'),
     ...(branchFrom ? { branchFrom } : {})
   }
@@ -134,8 +138,28 @@ export function parseSettings(value: unknown): AppSettings {
     if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) throw new TypeError(`Invalid environment variable: ${key}`)
     env[key] = requireString(item, key, { max: 100_000, allowEmpty: true })
   }
+  if (value.piProfiles !== undefined) {
+    if (!Array.isArray(value.piProfiles)) throw new TypeError('Pi agent profiles are invalid')
+    if (value.piProfiles.length === 0) throw new TypeError('At least one Pi agent profile is required')
+    if (value.piProfiles.length > MAX_PI_PROFILES) throw new TypeError(`At most ${MAX_PI_PROFILES} Pi agent profiles are allowed`)
+    for (const [index, profile] of value.piProfiles.entries()) {
+      if (!isRecord(profile)) throw new TypeError(`Pi agent profile ${index + 1} is invalid`)
+      requireId(profile.id, `Pi agent profile ${index + 1} id`)
+      requireString(profile.name, `Pi agent profile ${index + 1} name`, { max: 80 })
+      requireString(profile.path, `Pi agent profile ${index + 1} path`, { max: 4096 })
+    }
+  }
+  if (value.activePiProfileId !== undefined) {
+    requireId(value.activePiProfileId, 'Active Pi agent profile')
+  }
+  const selection = normalizePiAgentSelection({
+    piPath: value.piPath,
+    activePiProfileId: value.activePiProfileId,
+    piProfiles: value.piProfiles
+  })
+  if (selection.piProfiles.length === 0) throw new TypeError('At least one Pi agent profile is required')
   return {
-    piPath: requireString(value.piPath, 'Pi path', { max: 4096 }),
+    ...selection,
     defaultModel: requireString(value.defaultModel, 'Default model', { max: 512, allowEmpty: true }),
     theme,
     env

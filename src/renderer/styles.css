@@ -26,6 +26,11 @@
   --diff-del-gutter: rgba(218, 54, 51, 0.19);
   --shadow-popover: 0 12px 35px rgba(0, 0, 0, 0.16), 0 2px 8px rgba(0, 0, 0, 0.09);
   --shadow-sheet: 0 18px 60px rgba(0, 0, 0, 0.2), 0 2px 10px rgba(0, 0, 0, 0.12);
+  /* Motion: --ease-out ≈ critically damped spring (no overshoot), the default for
+     UI that just appears. --ease-spring carries a slight overshoot — reserved for
+     elements that arrive with momentum (knobs, popovers hinting at their origin). */
+  --ease-out: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-spring: cubic-bezier(0.32, 1.25, 0.5, 1);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   font-size: 13px;
   font-synthesis: none;
@@ -120,39 +125,74 @@ select:focus-visible {
 
 .pane-resize-handle {
   position: absolute;
-  top: 0;
-  bottom: 0;
   z-index: 40;
-  width: 6px;
-  cursor: col-resize;
   touch-action: none;
   background: transparent;
 }
 
-.pane-resize-handle.is-end {
+.pane-resize-handle.is-horizontal {
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: col-resize;
+}
+
+.pane-resize-handle.is-horizontal.is-end {
   right: 0;
 }
 
-.pane-resize-handle.is-start {
+.pane-resize-handle.is-horizontal.is-start {
   left: 0;
+}
+
+.pane-resize-handle.is-vertical {
+  left: 0;
+  right: 0;
+  height: 6px;
+  cursor: row-resize;
+}
+
+.pane-resize-handle.is-vertical.is-start {
+  top: 0;
+}
+
+.pane-resize-handle.is-vertical.is-end {
+  bottom: 0;
 }
 
 .pane-resize-handle::after {
   content: '';
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2px;
   background: transparent;
   transition: background 0.12s ease 0.08s;
 }
 
-.pane-resize-handle.is-end::after {
+.pane-resize-handle.is-horizontal::after {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+}
+
+.pane-resize-handle.is-horizontal.is-end::after {
   right: 0;
 }
 
-.pane-resize-handle.is-start::after {
+.pane-resize-handle.is-horizontal.is-start::after {
   left: 0;
+}
+
+.pane-resize-handle.is-vertical::after {
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+
+.pane-resize-handle.is-vertical.is-start::after {
+  top: 0;
+}
+
+.pane-resize-handle.is-vertical.is-end::after {
+  bottom: 0;
 }
 
 .pane-resize-handle:hover::after,
@@ -405,6 +445,7 @@ select:focus-visible {
   color: var(--text-tertiary);
   font-size: 10px;
   white-space: nowrap;
+  transition: opacity 120ms ease;
 }
 
 .thread-item-wrap:hover .thread-time {
@@ -518,8 +559,11 @@ select:focus-visible {
 }
 
 .thread-terminal-drawer {
+  position: relative;
+  /* The resize handle applies the 72% limit. Avoid max-height here: in an auto
+     grid track it can leave a canvas-colored gap below the clamped drawer. */
   height: min(260px, 38vh);
-  min-height: 0;
+  min-height: 120px;
   overflow: hidden;
   border-top: 1px solid var(--border-strong);
   background: var(--surface);
@@ -534,6 +578,7 @@ select:focus-visible {
   height: 100%;
   min-width: 0;
   min-height: 0;
+  background: var(--surface);
 }
 
 .thread-terminal-session[hidden] {
@@ -589,6 +634,7 @@ select:focus-visible {
   white-space: nowrap;
 }
 
+.pi-profile-badge,
 .worktree-badge {
   max-width: 210px;
   display: inline-flex;
@@ -604,6 +650,12 @@ select:focus-visible {
   font-size: 9px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.pi-profile-badge {
+  color: color-mix(in srgb, var(--accent) 78%, var(--text));
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 68%, var(--surface-muted));
 }
 
 .thread-actions {
@@ -689,6 +741,14 @@ select:focus-visible {
   height: 2px;
   border-radius: 2px 2px 0 0;
   background: var(--text);
+  animation: tab-underline-in 220ms var(--ease-out);
+}
+
+@keyframes tab-underline-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.4);
+  }
 }
 
 .conversation-pane {
@@ -757,6 +817,7 @@ select:focus-visible {
   gap: 2px;
   margin-top: 6px;
   opacity: 0;
+  transition: opacity 150ms ease;
 }
 
 .message:hover .message-actions,
@@ -2059,6 +2120,62 @@ select:focus-visible {
   font-weight: 400;
 }
 
+.thread-agent-label {
+  margin-top: 15px;
+}
+
+.thread-agent-picker {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.thread-agent-picker:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 30%, var(--surface-muted));
+}
+
+.thread-agent-icon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--border));
+  border-radius: 7px;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 62%, var(--surface));
+}
+
+.thread-agent-select-wrap {
+  min-width: 0;
+}
+
+.thread-agent-select-wrap .text-input {
+  height: 28px;
+  border: 0;
+  padding-left: 7px;
+  background-color: var(--surface);
+  box-shadow: none;
+  font-weight: 550;
+}
+
+.thread-agent-path {
+  margin: 4px 7px 0;
+  overflow: hidden;
+  color: var(--text-tertiary);
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-size: 8px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .isolation-option {
   position: relative;
   display: flex;
@@ -2116,10 +2233,10 @@ select:focus-visible {
   left: 2px;
   width: 14px;
   height: 14px;
-  border-radius: 50%;
+  border-radius: 7px;
   background: white;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
-  transition: transform 140ms ease;
+  transition: transform 200ms var(--ease-spring), width 160ms var(--ease-out);
 }
 
 .isolation-option input:checked + .switch {
@@ -2128,6 +2245,15 @@ select:focus-visible {
 
 .isolation-option input:checked + .switch::after {
   transform: translateX(12px);
+}
+
+/* Pressed: the knob stretches toward where it will travel, like the native switch. */
+.isolation-option:active input:not(:disabled) + .switch::after {
+  width: 17px;
+}
+
+.isolation-option:active input:checked:not(:disabled) + .switch::after {
+  transform: translateX(9px);
 }
 
 .isolation-option:has(input:focus-visible) {
@@ -2212,6 +2338,62 @@ select:focus-visible {
 
 .settings-section > .field-label {
   margin-top: 14px;
+}
+
+.pi-profile-list {
+  margin-top: 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.pi-profile-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 0.7fr) minmax(140px, 1.4fr) auto 27px;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.pi-profile-row.is-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: color-mix(in srgb, var(--accent-soft) 55%, var(--surface-muted));
+}
+
+.pi-validate-row {
+  margin-top: 12px;
+}
+
+.pi-active-path {
+  min-width: 0;
+  flex: 1;
+  height: 31px;
+  display: flex;
+  align-items: center;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+  color: var(--text-secondary);
+  background: var(--surface-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+select.text-input {
+  appearance: none;
+  padding-right: 28px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-tertiary) 50%),
+    linear-gradient(135deg, var(--text-tertiary) 50%, transparent 50%);
+  background-position:
+    calc(100% - 14px) calc(50% - 1px),
+    calc(100% - 9px) calc(50% - 1px);
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
 }
 
 .validation-result {
@@ -3393,10 +3575,10 @@ select:focus-visible {
   left: 2px;
   width: 13px;
   height: 13px;
-  border-radius: 50%;
+  border-radius: 6.5px;
   background: white;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-  transition: transform 140ms ease;
+  transition: transform 200ms var(--ease-spring), width 160ms var(--ease-out);
 }
 
 .native-switch.is-on {
@@ -3405,6 +3587,15 @@ select:focus-visible {
 
 .native-switch.is-on > span {
   transform: translateX(12px);
+}
+
+/* Pressed: the knob stretches toward where it will travel, like the native switch. */
+.capability-row:active:not(:disabled) .native-switch > span {
+  width: 15px;
+}
+
+.capability-row:active:not(:disabled) .native-switch.is-on > span {
+  transform: translateX(10px);
 }
 
 .native-switch.is-busy > span {
@@ -4156,9 +4347,17 @@ select:focus-visible {
   overflow: hidden;
 }
 
+/*
+ * Toolbar + host only. The optional error row is enabled via .has-error so we
+ * never leave an empty 1fr band beneath the xterm surface.
+ */
 .workspace-terminal-pane {
-  grid-template-rows: 36px auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   background: var(--surface);
+}
+
+.workspace-terminal-pane.has-error {
+  grid-template-rows: auto auto minmax(0, 1fr);
 }
 
 .workspace-terminal-toolbar,
@@ -4192,14 +4391,17 @@ select:focus-visible {
 .workspace-terminal-host {
   min-width: 0;
   min-height: 0;
+  height: 100%;
   padding: 9px 7px;
   overflow: hidden;
   background: var(--surface);
 }
 
 .workspace-terminal-host .xterm {
+  width: 100%;
   height: 100%;
-  background: var(--surface);
+  padding: 0;
+  background-color: var(--surface);
 }
 
 .workspace-terminal-host .xterm-viewport {
@@ -4209,6 +4411,12 @@ select:focus-visible {
 .workspace-terminal-host .xterm-viewport,
 .workspace-terminal-host .xterm-screen {
   min-width: 0;
+}
+
+/* Keep leftover fractional-row pixels the same color as the cell background. */
+.workspace-terminal-host .xterm-helpers,
+.workspace-terminal-host .xterm-scrollable-element {
+  background-color: var(--surface);
 }
 
 /* Native app preview */
@@ -4592,6 +4800,162 @@ select:focus-visible {
     max-width: 155px;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+}
+
+/* Motion ------------------------------------------------------------------ */
+/* Buttons respond the instant they are pressed and settle softly on release:
+   the pressed state transitions in ~40ms, the release inherits the slower
+   base duration. Hover tints cross-fade briefly so state changes read as
+   continuous rather than flickering. */
+.button,
+.icon-button,
+.header-button,
+.send-button,
+.abort-button,
+.menu-icon-button,
+.message-action,
+.thread-more,
+.composer-add-context,
+.composer-select,
+.new-thread-inline,
+.extension-request-close,
+.extension-toast button {
+  transition:
+    transform 200ms var(--ease-out),
+    background 120ms ease,
+    color 120ms ease,
+    border-color 120ms ease,
+    opacity 120ms ease;
+}
+
+.button:active:not(:disabled),
+.header-button:active:not(:disabled),
+.send-button:active:not(:disabled),
+.composer-add-context:active:not(:disabled),
+.composer-select:active,
+.new-thread-inline:active:not(:disabled) {
+  transform: scale(0.965);
+  transition-duration: 40ms;
+}
+
+.icon-button:active:not(:disabled),
+.menu-icon-button:active:not(:disabled),
+.message-action:active:not(:disabled),
+.thread-more:active:not(:disabled),
+.abort-button:active:not(:disabled),
+.extension-request-close:active,
+.extension-toast button:active {
+  transform: scale(0.9);
+  transition-duration: 40ms;
+}
+
+.thread-item-wrap {
+  transition: background 120ms ease;
+}
+
+/* Overlays materialize from the element that summoned them (transform-origin
+   anchored to the trigger), arriving with a critically damped settle. Popovers
+   that open downward drop in; ones that open upward rise. */
+.modal-scrim {
+  animation: overlay-fade-in 180ms ease-out;
+}
+
+.new-thread-sheet {
+  animation: sheet-in 260ms var(--ease-out);
+}
+
+.command-palette-backdrop {
+  animation: overlay-fade-in 150ms ease-out;
+}
+
+.command-palette {
+  transform-origin: top center;
+  animation: drop-in 220ms var(--ease-out);
+}
+
+.thread-actions-popover {
+  animation: pop-down-in 170ms var(--ease-out);
+}
+
+.thread-actions-popover.align-end {
+  transform-origin: top right;
+}
+
+.thread-actions-popover.align-start {
+  transform-origin: top left;
+}
+
+.usage-dashboard-popover {
+  transform-origin: top right;
+  animation: pop-down-in 190ms var(--ease-out);
+}
+
+.composer-context-popover {
+  transform-origin: bottom left;
+  animation: pop-up-in 190ms var(--ease-out);
+}
+
+.composer-autocomplete {
+  transform-origin: bottom center;
+  animation: pop-up-in 170ms var(--ease-out);
+}
+
+.extension-toast {
+  animation: toast-in 260ms var(--ease-out);
+}
+
+.extension-request-card {
+  animation: rise-in 240ms var(--ease-out);
+}
+
+.onboarding-card {
+  animation: rise-in 420ms var(--ease-out);
+}
+
+@keyframes overlay-fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(8px);
+  }
+}
+
+@keyframes drop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98) translateY(-8px);
+  }
+}
+
+@keyframes pop-down-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+}
+
+@keyframes pop-up-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(4px);
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }
 

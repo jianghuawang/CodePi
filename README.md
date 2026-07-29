@@ -57,7 +57,7 @@ npm install -g --ignore-scripts @earendil-works/pi-coding-agent
 pi --version
 ```
 
-CodePi validates the configured binary on launch. If it cannot run `<binary> --version`, the app opens an onboarding screen instead of failing. A custom binary path and provider environment variables can be set in Settings.
+CodePi validates the configured binary on launch. If it cannot run `<binary> --version`, the app opens an onboarding screen instead of failing. Settings can store multiple named Pi agent profiles (for example a default `pi` and a custom `/Users/you/.local/bin/ecommerce-pi`), switch which one is active for new threads, and set provider environment variables.
 
 ### Build from source
 
@@ -96,7 +96,7 @@ The production archive keeps `node-pty` unpacked from ASAR because it contains a
 ## Getting started
 
 1. Add a project with the folder button or **File → New Project** (`⇧⌘N`).
-2. Create a thread with the plus button or **File → New Thread** (`⌘N`).
+2. Create a thread with the plus button or **File → New Thread** (`⌘N`), then choose which saved Pi agent profile should run it.
 3. New threads use the project's current branch by default. For Git projects, enable **Run in isolated worktree** to work on a dedicated `pi/<thread-id>` branch under `.pi-gui/worktrees/`.
 4. Choose the active model and thinking level beneath the message field.
 5. Add context, send a prompt, and continue working in another thread while Pi runs.

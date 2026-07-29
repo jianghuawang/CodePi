@@ -6,6 +6,29 @@ follow semantic versioning.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-07-29
+
+### Added
+
+- Named Pi agent profiles in Settings: save multiple executables (for example
+  `pi` and `~/.local/bin/ecommerce-pi`) and switch the active one used for new
+  threads. The New Thread sheet can select a profile per thread; each thread
+  keeps its assignment, uses that executable when restarted, and displays the
+  profile beside its title. Existing threads migrate to the active profile
+  automatically.
+- Interactive Pi extension UI for select, confirm, input, editor, notification,
+  status, and widget requests, plus native View zoom controls and friendlier
+  capability names.
+- Per-message copy and branch actions in the transcript, with quick pin and
+  archive actions on sidebar thread rows.
+
+### Changed
+
+- Transcript branch actions only appear on user prompts and the final message of
+  an agent response, not on intermediate tool-call steps.
+- The bottom terminal drawer is drag-resizable (height persists; double-click
+  the handle to reset) and now fills its surface with a consistent background.
+
 ## [0.3.0] - 2026-07-12
 
 ### Added

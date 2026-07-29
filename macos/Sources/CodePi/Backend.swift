@@ -432,7 +432,13 @@ final class Backend {
       let settings = StateNormalizer.normalizeSettings(args.first)
       let validation = await PiEnvironment.validatePiBinary(path: settings.piPath, env: settings.env)
       guard validation.available else { throw BridgeError(validation.error ?? "Pi is unavailable") }
-      store.update { state in state.settings = settings }
+      store.update { state in
+        state.settings = settings
+        let profileIds = Set(settings.piProfiles.map(\.id))
+        for index in state.threads.indices where !profileIds.contains(state.threads[index].piProfileId) {
+          state.threads[index].piProfileId = settings.activePiProfileId
+        }
+      }
       Theme.apply(settings.theme)
       return settings.payload
     }
@@ -490,6 +496,7 @@ final class Backend {
             cwd: session.cwd,
             createdAt: session.createdAt,
             updatedAt: session.updatedAt,
+            piProfileId: state.settings.activePiProfileId,
             sessionFile: file,
             autoRetryEnabled: state.threads.first?.autoRetryEnabled ?? true
           ))
@@ -554,7 +561,14 @@ final class Backend {
       guard source?.projectId == project.id else { throw BridgeError("History can only branch within its project") }
     }
 
-    let autoRetry = store.snapshot().threads.first?.autoRetryEnabled ?? true
+    let snapshot = store.snapshot()
+    let requestedPiProfileId = record["piProfileId"]?.stringValue
+    if let requestedPiProfileId,
+       !snapshot.settings.piProfiles.contains(where: { $0.id == requestedPiProfileId }) {
+      throw BridgeError("The selected Pi agent profile no longer exists")
+    }
+    let autoRetry = snapshot.threads.first?.autoRetryEnabled ?? true
+    let piProfileId = source?.piProfileId ?? requestedPiProfileId ?? snapshot.settings.activePiProfileId
     func threadRecord(title: String, sessionFile: String?) -> ThreadRecord {
       ThreadRecord(
         id: id,
@@ -563,6 +577,7 @@ final class Backend {
         cwd: cwd,
         createdAt: now,
         updatedAt: now,
+        piProfileId: piProfileId,
         sessionFile: sessionFile,
         worktree: worktree,
         autoRetryEnabled: autoRetry
@@ -640,6 +655,7 @@ final class Backend {
         cwd: cwd,
         createdAt: now,
         updatedAt: now,
+        piProfileId: source.piProfileId,
         sessionFile: sessionFile,
         worktree: worktree,
         tags: source.tags,

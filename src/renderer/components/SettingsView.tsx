@@ -1,6 +1,7 @@
 import { Check, Eye, EyeOff, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { AppSettings } from '../../shared/contracts'
+import type { AppSettings, PiAgentProfile } from '../../shared/contracts'
+import { MAX_PI_PROFILES } from '../../shared/pi-profiles'
 import { useTheme } from '../hooks/useTheme'
 
 interface EnvRow {
@@ -12,6 +13,30 @@ interface EnvRow {
 
 function settingsToRows(settings: AppSettings): EnvRow[] {
   return Object.entries(settings.env).map(([key, value], index) => ({ id: `${key}-${index}`, key, value, revealed: false }))
+}
+
+function withActiveProfile(settings: AppSettings, profileId: string): AppSettings {
+  const active = settings.piProfiles.find((profile) => profile.id === profileId) ?? settings.piProfiles[0]
+  if (!active) return settings
+  return {
+    ...settings,
+    activePiProfileId: active.id,
+    piPath: active.path
+  }
+}
+
+function updateProfile(settings: AppSettings, profileId: string, patch: Partial<Pick<PiAgentProfile, 'name' | 'path'>>): AppSettings {
+  const piProfiles = settings.piProfiles.map((profile) =>
+    profile.id === profileId
+      ? {
+          ...profile,
+          ...(patch.name === undefined ? {} : { name: patch.name }),
+          ...(patch.path === undefined ? {} : { path: patch.path })
+        }
+      : profile
+  )
+  const next = { ...settings, piProfiles }
+  return withActiveProfile(next, settings.activePiProfileId)
 }
 
 export function SettingsView(): React.JSX.Element {
@@ -36,6 +61,10 @@ export function SettingsView(): React.JSX.Element {
   }, [])
 
   const env = useMemo(() => Object.fromEntries(envRows.filter((row) => row.key.trim()).map((row) => [row.key.trim(), row.value])), [envRows])
+  const activeProfile = useMemo(
+    () => settings?.piProfiles.find((profile) => profile.id === settings.activePiProfileId) ?? settings?.piProfiles[0],
+    [settings]
+  )
 
   const save = useCallback(async () => {
     if (!settings) return
@@ -78,21 +107,117 @@ export function SettingsView(): React.JSX.Element {
       </div>
       <div className="settings-scroll">
         <section className="settings-section">
-          <h2>Pi agent</h2>
-          <p className="settings-description">The command CodePi starts for every thread.</p>
-          <label className="field-label" htmlFor="pi-path">Pi binary</label>
-          <div className="input-action-row">
-            <input
-              id="pi-path"
-              className="text-input mono-input"
-              value={settings.piPath}
-              onChange={(event) => {
-                setSettings({ ...settings, piPath: event.target.value })
+          <div className="settings-section-heading">
+            <div>
+              <h2>Pi agents</h2>
+              <p className="settings-description">
+                Save named Pi executables and switch the one CodePi starts for every new thread.
+              </p>
+            </div>
+            <button
+              className="button button-secondary compact"
+              disabled={settings.piProfiles.length >= MAX_PI_PROFILES}
+              onClick={() => {
+                const id = crypto.randomUUID()
+                const profile: PiAgentProfile = {
+                  id,
+                  name: `Agent ${settings.piProfiles.length + 1}`,
+                  path: activeProfile?.path ?? 'pi'
+                }
+                setSettings(
+                  withActiveProfile(
+                    { ...settings, piProfiles: [...settings.piProfiles, profile] },
+                    settings.activePiProfileId
+                  )
+                )
                 setValidation(undefined)
               }}
-              spellCheck={false}
-              placeholder="pi"
-            />
+            >
+              <Plus size={12} /> Add
+            </button>
+          </div>
+
+          <label className="field-label" htmlFor="active-pi-profile">Active agent</label>
+          <select
+            id="active-pi-profile"
+            className="text-input"
+            value={settings.activePiProfileId}
+            onChange={(event) => {
+              setSettings(withActiveProfile(settings, event.target.value))
+              setValidation(undefined)
+            }}
+          >
+            {settings.piProfiles.map((profile) => (
+              <option key={profile.id} value={profile.id}>
+                {profile.name} — {profile.path}
+              </option>
+            ))}
+          </select>
+
+          <div className="pi-profile-list" role="list">
+            {settings.piProfiles.map((profile) => {
+              const isActive = profile.id === settings.activePiProfileId
+              return (
+                <div
+                  className={`pi-profile-row ${isActive ? 'is-active' : ''}`}
+                  key={profile.id}
+                  role="listitem"
+                >
+                  <input
+                    className="text-input"
+                    value={profile.name}
+                    onChange={(event) => setSettings(updateProfile(settings, profile.id, { name: event.target.value }))}
+                    placeholder="Name"
+                    aria-label="Agent name"
+                    spellCheck={false}
+                  />
+                  <input
+                    className="text-input mono-input"
+                    value={profile.path}
+                    onChange={(event) => {
+                      setSettings(updateProfile(settings, profile.id, { path: event.target.value }))
+                      if (profile.id === settings.activePiProfileId) setValidation(undefined)
+                    }}
+                    placeholder="/Users/you/.local/bin/ecommerce-pi"
+                    aria-label={`${profile.name || 'Agent'} executable path`}
+                    spellCheck={false}
+                  />
+                  <button
+                    className="button button-secondary compact"
+                    disabled={isActive}
+                    onClick={() => {
+                      setSettings(withActiveProfile(settings, profile.id))
+                      setValidation(undefined)
+                    }}
+                    title={isActive ? 'Already active' : 'Use this agent'}
+                  >
+                    {isActive ? 'Active' : 'Use'}
+                  </button>
+                  <button
+                    className="icon-button"
+                    disabled={settings.piProfiles.length <= 1}
+                    onClick={() => {
+                      const piProfiles = settings.piProfiles.filter((item) => item.id !== profile.id)
+                      const nextActive =
+                        settings.activePiProfileId === profile.id
+                          ? piProfiles[0]?.id
+                          : settings.activePiProfileId
+                      setSettings(withActiveProfile({ ...settings, piProfiles }, nextActive ?? piProfiles[0]!.id))
+                      setValidation(undefined)
+                    }}
+                    aria-label={`Remove ${profile.name || 'agent'}`}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+
+          <div className="input-action-row pi-validate-row">
+            <div className="pi-active-path mono-input" title={settings.piPath}>
+              {settings.piPath}
+            </div>
             <button
               className="button button-secondary"
               disabled={validating || !settings.piPath.trim()}

@@ -119,10 +119,11 @@ function projectById(projectId: string): ProjectRecord {
 
 function defaultThreadMetadata(): Pick<
   ThreadRecord,
-  'pinned' | 'archived' | 'unread' | 'tags' | 'disabledCapabilityIds' | 'autoRetryEnabled'
+  'piProfileId' | 'pinned' | 'archived' | 'unread' | 'tags' | 'disabledCapabilityIds' | 'autoRetryEnabled'
 > {
   const autoRetryEnabled = store?.peek().threads[0]?.autoRetryEnabled ?? true
   return {
+    piProfileId: store?.peek().settings.activePiProfileId ?? 'default',
     pinned: false,
     archived: false,
     unread: false,
@@ -464,6 +465,11 @@ async function createThread(inputValue: unknown): Promise<ThreadRecord> {
   let worktree: ThreadRecord['worktree']
   let source = input.branchFrom ? threadById(input.branchFrom.sourceThreadId) : undefined
   if (source && source.projectId !== project.id) throw new Error('History can only branch within its project')
+  const settings = store.peek().settings
+  if (input.piProfileId && !settings.piProfiles.some((profile) => profile.id === input.piProfileId)) {
+    throw new Error('The selected Pi agent profile no longer exists')
+  }
+  const piProfileId = source?.piProfileId ?? input.piProfileId ?? settings.activePiProfileId
 
   let sessionFile: string | undefined
   try {
@@ -480,6 +486,7 @@ async function createThread(inputValue: unknown): Promise<ThreadRecord> {
           createdAt: now,
           updatedAt: now,
           ...defaultThreadMetadata(),
+          piProfileId,
           worktree
         })
       }
@@ -509,6 +516,7 @@ async function createThread(inputValue: unknown): Promise<ThreadRecord> {
         createdAt: now,
         updatedAt: now,
         ...defaultThreadMetadata(),
+        piProfileId,
         worktree
       }
       await removeWorktree(project.path, temporary).catch(() => undefined)
@@ -528,6 +536,7 @@ async function createThread(inputValue: unknown): Promise<ThreadRecord> {
     createdAt: now,
     updatedAt: now,
     ...defaultThreadMetadata(),
+    piProfileId,
     ...(sessionFile ? { sessionFile } : {}),
     ...(worktree ? { worktree } : {})
   }
@@ -596,6 +605,7 @@ async function duplicateThreadRecord(sourceThreadId: string): Promise<ThreadReco
         createdAt: now,
         updatedAt: now,
         ...defaultThreadMetadata(),
+        piProfileId: source.piProfileId,
         worktree
       })
     }
@@ -622,6 +632,7 @@ async function duplicateThreadRecord(sourceThreadId: string): Promise<ThreadReco
         createdAt: now,
         updatedAt: now,
         ...defaultThreadMetadata(),
+        piProfileId: source.piProfileId,
         worktree
       }).catch(() => undefined)
     }
@@ -636,6 +647,7 @@ async function duplicateThreadRecord(sourceThreadId: string): Promise<ThreadReco
     createdAt: now,
     updatedAt: now,
     ...defaultThreadMetadata(),
+    piProfileId: source.piProfileId,
     tags: [...source.tags],
     disabledCapabilityIds: [...source.disabledCapabilityIds],
     autoRetryEnabled: source.autoRetryEnabled,
@@ -1098,6 +1110,10 @@ function registerIpc(): void {
     if (!validation.available) throw new Error(validation.error ?? 'Pi is unavailable')
     store.update((state) => {
       state.settings = settings
+      const profileIds = new Set(settings.piProfiles.map((profile) => profile.id))
+      for (const thread of state.threads) {
+        if (!profileIds.has(thread.piProfileId)) thread.piProfileId = settings.activePiProfileId
+      }
     })
     applyTheme(settings)
     return structuredClone(settings)

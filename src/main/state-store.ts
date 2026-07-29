@@ -10,6 +10,7 @@ import type {
   UsageLedgerEntry,
   WindowBounds
 } from '../shared/contracts'
+import { defaultPiProfiles, normalizePiAgentSelection } from '../shared/pi-profiles'
 
 export interface InternalPersistedState extends PersistedState {
   dismissedSessionFiles?: string[]
@@ -17,7 +18,7 @@ export interface InternalPersistedState extends PersistedState {
 
 const defaultBounds: WindowBounds = { width: 1240, height: 820 }
 const defaultSettings: AppSettings = {
-  piPath: 'pi',
+  ...normalizePiAgentSelection({ piPath: 'pi' }),
   defaultModel: '',
   theme: 'system',
   env: {}
@@ -55,7 +56,11 @@ function normalizeSettings(value: unknown): AppSettings {
     }
   }
   return {
-    piPath: typeof record.piPath === 'string' && record.piPath.length > 0 ? record.piPath : 'pi',
+    ...normalizePiAgentSelection({
+      piPath: typeof record.piPath === 'string' ? record.piPath : 'pi',
+      activePiProfileId: record.activePiProfileId,
+      piProfiles: record.piProfiles ?? defaultPiProfiles(typeof record.piPath === 'string' ? record.piPath : 'pi')
+    }),
     defaultModel: typeof record.defaultModel === 'string' ? record.defaultModel : '',
     theme,
     env
@@ -80,7 +85,7 @@ function normalizeProject(value: unknown): ProjectRecord | null {
   }
 }
 
-function normalizeThread(value: unknown): ThreadRecord | null {
+function normalizeThread(value: unknown, defaultPiProfileId: string): ThreadRecord | null {
   if (!isRecord(value)) return null
   if (
     typeof value.id !== 'string' ||
@@ -109,6 +114,9 @@ function normalizeThread(value: unknown): ThreadRecord | null {
     status,
     createdAt: finiteNumber(value.createdAt, Date.now()),
     updatedAt: finiteNumber(value.updatedAt, Date.now()),
+    piProfileId: typeof value.piProfileId === 'string' && value.piProfileId.length > 0
+      ? value.piProfileId
+      : defaultPiProfileId,
     ...(typeof value.sessionFile === 'string' ? { sessionFile: value.sessionFile } : {}),
     ...(typeof value.lastError === 'string' ? { lastError: value.lastError } : {}),
     ...(worktree ? { worktree } : {}),
@@ -169,10 +177,18 @@ function normalizeState(value: unknown): InternalPersistedState {
   const projects = Array.isArray(record.projects)
     ? record.projects.map(normalizeProject).filter((item): item is ProjectRecord => item !== null)
     : []
+  const settings = normalizeSettings(record.settings)
   const projectIds = new Set(projects.map((project) => project.id))
+  const profileIds = new Set(settings.piProfiles.map((profile) => profile.id))
   const threads = Array.isArray(record.threads)
     ? record.threads
-        .map(normalizeThread)
+        .map((thread) => {
+          const normalized = normalizeThread(thread, settings.activePiProfileId)
+          if (normalized && !profileIds.has(normalized.piProfileId)) {
+            normalized.piProfileId = settings.activePiProfileId
+          }
+          return normalized
+        })
         .filter((item): item is ThreadRecord => item !== null && projectIds.has(item.projectId))
     : []
   const dismissedSessionFiles = Array.isArray(record.dismissedSessionFiles)
@@ -192,7 +208,7 @@ function normalizeState(value: unknown): InternalPersistedState {
     usageLedger,
     ...(typeof record.selectedThreadId === 'string' ? { selectedThreadId: record.selectedThreadId } : {}),
     windowBounds: normalizeBounds(record.windowBounds),
-    settings: normalizeSettings(record.settings),
+    settings,
     dismissedSessionFiles
   }
 }

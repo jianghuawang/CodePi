@@ -64,6 +64,7 @@ describe('StateStore migrations', () => {
     expect(state.threads[0]).toMatchObject({
       id: 'thread-1',
       status: 'idle',
+      piProfileId: 'default',
       pinned: false,
       archived: false,
       unread: false,
@@ -75,6 +76,11 @@ describe('StateStore migrations', () => {
     expect(state.usageLedger).toEqual([])
     expect(state.windowBounds).toEqual({ width: 900, height: 4_000, x: 15 })
     expect(state.settings.env).toEqual({ VALID_KEY: 'secret' })
+    expect(state.settings.piPath).toBe('/usr/local/bin/pi')
+    expect(state.settings.activePiProfileId).toBe('default')
+    expect(state.settings.piProfiles).toEqual([
+      { id: 'default', name: 'Default', path: '/usr/local/bin/pi' },
+    ])
     await expect(readFile(`${filePath}.v1.bak`, 'utf8')).resolves.toBe(original)
 
     await store.flush()
@@ -143,7 +149,72 @@ describe('StateStore persistence', () => {
       promptLibrary: [],
       usageLedger: [],
       windowBounds: { width: 1240, height: 820 },
-      settings: { piPath: 'pi', defaultModel: '', theme: 'system', env: {} },
+      settings: {
+        piPath: 'pi',
+        activePiProfileId: 'default',
+        piProfiles: [{ id: 'default', name: 'Default', path: 'pi' }],
+        defaultModel: '',
+        theme: 'system',
+        env: {},
+      },
     })
+  })
+
+  it('preserves named Pi agent profiles and keeps piPath on the active profile', async () => {
+    const directory = await temporaryDirectory()
+    await writeFile(
+      join(directory, 'state.json'),
+      JSON.stringify({
+        version: 2,
+        projects: [],
+        threads: [],
+        promptLibrary: [],
+        usageLedger: [],
+        windowBounds: { width: 1240, height: 820 },
+        settings: {
+          piPath: 'stale-path',
+          activePiProfileId: 'ecom',
+          piProfiles: [
+            { id: 'default', name: 'Default', path: 'pi' },
+            { id: 'ecom', name: 'Ecommerce', path: '/Users/me/.local/bin/ecommerce-pi' },
+          ],
+          defaultModel: '',
+          theme: 'system',
+          env: {},
+        },
+      })
+    )
+
+    const store = await StateStore.open(directory)
+    const settings = store.snapshot().settings
+    expect(settings.activePiProfileId).toBe('ecom')
+    expect(settings.piPath).toBe('/Users/me/.local/bin/ecommerce-pi')
+    expect(settings.piProfiles).toHaveLength(2)
+  })
+
+  it('migrates existing threads to the active profile and repairs removed assignments', async () => {
+    const directory = await temporaryDirectory()
+    await writeFile(
+      join(directory, 'state.json'),
+      JSON.stringify({
+        version: 2,
+        projects: [{ id: 'project-1', name: 'P', path: '/tmp/p', isGit: false, createdAt: 1 }],
+        threads: [
+          { id: 'legacy', projectId: 'project-1', title: 'Legacy', cwd: '/tmp/p', createdAt: 1, updatedAt: 1 },
+          { id: 'removed', projectId: 'project-1', title: 'Removed', cwd: '/tmp/p', createdAt: 1, updatedAt: 1, piProfileId: 'deleted' },
+        ],
+        settings: {
+          piPath: '/opt/ecommerce-pi',
+          activePiProfileId: 'ecom',
+          piProfiles: [{ id: 'ecom', name: 'Ecommerce', path: '/opt/ecommerce-pi' }],
+          defaultModel: '',
+          theme: 'system',
+          env: {},
+        },
+      })
+    )
+
+    const state = (await StateStore.open(directory)).snapshot()
+    expect(state.threads.map((thread) => thread.piProfileId)).toEqual(['ecom', 'ecom'])
   })
 })

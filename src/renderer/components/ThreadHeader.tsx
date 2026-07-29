@@ -1,12 +1,13 @@
-import { Activity, ExternalLink, GitBranch, PanelRight, TerminalSquare } from 'lucide-react'
+import { Activity, Bot, ExternalLink, GitBranch, PanelRight, TerminalSquare } from 'lucide-react'
 import { useState } from 'react'
-import type { SessionState, SessionStats, ThreadRecord } from '../../shared/contracts'
+import type { PiAgentProfile, SessionState, SessionStats, ThreadRecord } from '../../shared/contracts'
 import { UsageDashboardPopover } from './UsageDashboardPopover'
 
 export type ThreadTab = 'transcript' | 'changes'
 
 interface ThreadHeaderProps {
   thread: ThreadRecord
+  piProfile?: PiAgentProfile
   isGit: boolean
   projectId: string
   state: SessionState
@@ -24,6 +25,7 @@ interface ThreadHeaderProps {
 
 export function ThreadHeader({
   thread,
+  piProfile,
   isGit,
   projectId,
   state,
@@ -46,6 +48,11 @@ export function ThreadHeader({
         <div className="thread-heading no-drag">
           <div className="thread-heading-row">
             <h1>{thread.title}</h1>
+            {piProfile && (
+              <span className="pi-profile-badge" title={`Pi agent: ${piProfile.name}\n${piProfile.path}`}>
+                <Bot size={11} /> {piProfile.name}
+              </span>
+            )}
             {thread.worktree && <span className="worktree-badge"><GitBranch size={11} /> {thread.worktree.branch}</span>}
           </div>
           <div className="thread-cwd" title={thread.cwd}>{thread.cwd}</div>

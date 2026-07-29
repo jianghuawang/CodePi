@@ -18,6 +18,7 @@ import type {
   ThreadRecord,
   ThreadSearchResult,
 } from '../shared/contracts'
+import { resolvePiAgentProfile } from '../shared/pi-profiles'
 import { autoThreadTitle, DEFAULT_THREAD_TITLE } from '../shared/thread-title'
 import { ChangesView } from './components/ChangesView'
 import { CommandPalette, type CommandPaletteAction } from './components/CommandPalette'
@@ -32,6 +33,7 @@ import {
 } from './components/ExtensionUi'
 import { NewThreadSheet } from './components/NewThreadSheet'
 import { Onboarding } from './components/Onboarding'
+import { PaneResizeHandle } from './components/PaneResizeHandle'
 import { Sidebar } from './components/Sidebar'
 import { TerminalPane } from './components/TerminalPane'
 import { ThreadHeader, type ThreadTab } from './components/ThreadHeader'
@@ -412,6 +414,9 @@ export function App(): React.JSX.Element {
   const selectedThread = threads.find((thread) => thread.id === selectedThreadId)
   const runtime = selectedThreadId ? runtimes[selectedThreadId] : undefined
   const selectedProject = projects.find((project) => project.id === selectedThread?.projectId)
+  const selectedPiProfile = selectedThread && bootstrap
+    ? resolvePiAgentProfile(bootstrap.state.settings, selectedThread.piProfileId)
+    : undefined
   const newThreadProject = projects.find((project) => project.id === newThreadProjectId)
   const selectedTab = selectedThreadId ? tabByThread[selectedThreadId] ?? 'transcript' : 'transcript'
   const selectedDock = selectedThreadId
@@ -421,6 +426,7 @@ export function App(): React.JSX.Element {
   const terminalOpen = selectedThreadId ? terminalByThread[selectedThreadId] ?? false : false
   const [sidebarWidth, setSidebarWidth] = usePersistedWidth('codepi.sidebar-width')
   const [dockWidth, setDockWidth] = usePersistedWidth('codepi.workspace-dock-width')
+  const [terminalHeight, setTerminalHeight] = usePersistedWidth('codepi.terminal-height')
 
   const toggleTerminal = useCallback((threadId: string) => {
     setTerminalByThread((current) => ({ ...current, [threadId]: !(current[threadId] ?? false) }))
@@ -587,6 +593,7 @@ export function App(): React.JSX.Element {
         <ThreadHeader
           key={selectedThread.id}
           thread={selectedThread}
+          piProfile={selectedPiProfile}
           isGit={Boolean(selectedProject?.isGit)}
           projectId={selectedThread.projectId}
           state={runtime.state}
@@ -768,6 +775,7 @@ export function App(): React.JSX.Element {
     respondToExtensionUi,
     runtime,
     selectedDock,
+    selectedPiProfile,
     selectedProject?.isGit,
     selectedTab,
     selectedThread,
@@ -833,7 +841,20 @@ export function App(): React.JSX.Element {
         <div className="main-content">
           {shell}
           {terminalThreadIds.length > 0 && (
-            <div className="thread-terminal-drawer" hidden={!selectedThread || !terminalOpen}>
+            <div
+              className="thread-terminal-drawer"
+              hidden={!selectedThread || !terminalOpen}
+              style={terminalHeight ? { height: `${terminalHeight}px` } : undefined}
+            >
+              <PaneResizeHandle
+                label="Resize terminal"
+                edge="start"
+                direction="vertical"
+                minWidth={120}
+                maxWidth={(containerHeight) => Math.max(120, Math.floor(containerHeight * 0.72))}
+                onResize={setTerminalHeight}
+                onReset={() => setTerminalHeight(undefined)}
+              />
               {terminalThreadIds.map((threadId) => (
                 <div className="thread-terminal-session" key={threadId} hidden={threadId !== selectedThread?.id}>
                   <TerminalPane
@@ -892,6 +913,8 @@ export function App(): React.JSX.Element {
       {newThreadProject && (
         <NewThreadSheet
           project={newThreadProject}
+          piProfiles={bootstrap?.state.settings.piProfiles ?? []}
+          defaultPiProfileId={bootstrap?.state.settings.activePiProfileId ?? ''}
           onClose={() => setNewThreadProjectId(undefined)}
           onCreate={async (input: CreateThreadInput) => {
             const thread = await window.codePi.createThread(input)

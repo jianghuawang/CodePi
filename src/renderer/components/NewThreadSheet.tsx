@@ -1,15 +1,25 @@
-import { GitBranch, X } from 'lucide-react'
+import { Bot, GitBranch, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { CreateThreadInput, ProjectRecord } from '../../shared/contracts'
+import type { CreateThreadInput, PiAgentProfile, ProjectRecord } from '../../shared/contracts'
 
 interface NewThreadSheetProps {
   project: ProjectRecord
+  piProfiles: PiAgentProfile[]
+  defaultPiProfileId: string
   onClose: () => void
   onCreate: (input: CreateThreadInput) => Promise<void>
 }
 
-export function NewThreadSheet({ project, onClose, onCreate }: NewThreadSheetProps): React.JSX.Element {
+export function NewThreadSheet({
+  project,
+  piProfiles,
+  defaultPiProfileId,
+  onClose,
+  onCreate,
+}: NewThreadSheetProps): React.JSX.Element {
+  const defaultProfile = piProfiles.find((profile) => profile.id === defaultPiProfileId) ?? piProfiles[0]
   const [title, setTitle] = useState('')
+  const [piProfileId, setPiProfileId] = useState(defaultProfile?.id ?? '')
   const [isolated, setIsolated] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string>()
@@ -29,7 +39,12 @@ export function NewThreadSheet({ project, onClose, onCreate }: NewThreadSheetPro
     setSubmitting(true)
     setError(undefined)
     try {
-      await onCreate({ projectId: project.id, title: title.trim() || undefined, isolated: project.isGit && isolated })
+      await onCreate({
+        projectId: project.id,
+        title: title.trim() || undefined,
+        piProfileId: piProfileId || undefined,
+        isolated: project.isGit && isolated,
+      })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason))
       setSubmitting(false)
@@ -57,6 +72,29 @@ export function NewThreadSheet({ project, onClose, onCreate }: NewThreadSheetPro
             placeholder="What are you working on?"
           />
 
+          <label className="field-label thread-agent-label" htmlFor="thread-pi-profile">
+            Pi agent <span>For this thread</span>
+          </label>
+          <div className="thread-agent-picker">
+            <span className="thread-agent-icon" aria-hidden="true"><Bot size={14} /></span>
+            <div className="thread-agent-select-wrap">
+              <select
+                id="thread-pi-profile"
+                className="text-input"
+                value={piProfileId}
+                onChange={(event) => setPiProfileId(event.target.value)}
+                required
+              >
+                {piProfiles.map((profile) => (
+                  <option key={profile.id} value={profile.id}>{profile.name}</option>
+                ))}
+              </select>
+              <div className="thread-agent-path" title={piProfiles.find((profile) => profile.id === piProfileId)?.path}>
+                {piProfiles.find((profile) => profile.id === piProfileId)?.path ?? 'No Pi agent profiles available'}
+              </div>
+            </div>
+          </div>
+
           {project.isGit && (
             <label className="isolation-option">
               <span className="toggle-copy">
@@ -75,7 +113,7 @@ export function NewThreadSheet({ project, onClose, onCreate }: NewThreadSheetPro
           {error && <div className="form-error" role="alert">{error}</div>}
           <div className="sheet-actions">
             <button type="button" className="button button-secondary" onClick={onClose}>Cancel</button>
-            <button type="submit" className="button button-primary" disabled={submitting}>
+            <button type="submit" className="button button-primary" disabled={submitting || !piProfileId}>
               {submitting ? 'Creating…' : 'Create thread'}
             </button>
           </div>

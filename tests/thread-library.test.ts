@@ -33,6 +33,7 @@ function thread(id = 'thread-1', projectId = 'project-1'): ThreadRecord {
     status: 'running',
     createdAt: 1,
     updatedAt: 1,
+    piProfileId: 'default',
     pinned: false,
     archived: false,
     unread: false,

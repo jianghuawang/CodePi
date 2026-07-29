@@ -26,6 +26,7 @@ function thread(cwd: string): ThreadRecord {
     status: 'idle',
     createdAt: 1,
     updatedAt: 1,
+    piProfileId: 'default',
     pinned: false,
     archived: false,
     unread: false,
@@ -108,6 +109,8 @@ describe('Pi capability discovery', () => {
 
     const settings: AppSettings = {
       piPath: pi,
+      activePiProfileId: 'default',
+      piProfiles: [{ id: 'default', name: 'Default', path: pi }],
       defaultModel: '',
       theme: 'system',
       env: { HOME: home, PI_CODING_AGENT_DIR: agentDir }

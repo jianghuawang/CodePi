@@ -72,6 +72,7 @@ public struct ThreadRecord: Sendable, Equatable {
   public var status: String
   public var createdAt: Double
   public var updatedAt: Double
+  public var piProfileId: String
   public var sessionFile: String?
   public var lastError: String?
   public var worktree: WorktreeRecord?
@@ -92,6 +93,7 @@ public struct ThreadRecord: Sendable, Equatable {
     status: String = "idle",
     createdAt: Double,
     updatedAt: Double,
+    piProfileId: String = "default",
     sessionFile: String? = nil,
     lastError: String? = nil,
     worktree: WorktreeRecord? = nil,
@@ -111,6 +113,7 @@ public struct ThreadRecord: Sendable, Equatable {
     self.status = status
     self.createdAt = createdAt
     self.updatedAt = updatedAt
+    self.piProfileId = piProfileId
     self.sessionFile = sessionFile
     self.lastError = lastError
     self.worktree = worktree
@@ -133,6 +136,7 @@ public struct ThreadRecord: Sendable, Equatable {
       "status": .string(status),
       "createdAt": .number(createdAt),
       "updatedAt": .number(updatedAt),
+      "piProfileId": .string(piProfileId),
       "pinned": .bool(pinned),
       "archived": .bool(archived),
       "unread": .bool(unread),
@@ -187,14 +191,52 @@ public struct UsageLedgerEntry: Sendable, Equatable {
   }
 }
 
+public struct PiAgentProfile: Sendable, Equatable {
+  public var id: String
+  public var name: String
+  public var path: String
+
+  public init(id: String, name: String, path: String) {
+    self.id = id
+    self.name = name
+    self.path = path
+  }
+
+  public var payload: JSONValue {
+    .object([
+      "id": .string(id),
+      "name": .string(name),
+      "path": .string(path)
+    ])
+  }
+}
+
 public struct AppSettings: Sendable, Equatable {
   public var piPath: String
+  public var activePiProfileId: String
+  public var piProfiles: [PiAgentProfile]
   public var defaultModel: String
   public var theme: String
   public var env: [String: String]
 
-  public init(piPath: String = "pi", defaultModel: String = "", theme: String = "system", env: [String: String] = [:]) {
-    self.piPath = piPath
+  public init(
+    piPath: String = "pi",
+    activePiProfileId: String? = nil,
+    piProfiles: [PiAgentProfile]? = nil,
+    defaultModel: String = "",
+    theme: String = "system",
+    env: [String: String] = [:]
+  ) {
+    // Empty profiles synthesize a Default entry from `piPath` so callers that only
+    // override the executable keep working (parity with Electron normalizeSettings).
+    let selection = StateNormalizer.normalizePiAgentSelection(
+      piPath: piPath,
+      activePiProfileId: activePiProfileId,
+      piProfiles: piProfiles ?? []
+    )
+    self.piPath = selection.piPath
+    self.activePiProfileId = selection.activePiProfileId
+    self.piProfiles = selection.piProfiles
     self.defaultModel = defaultModel
     self.theme = theme
     self.env = env
@@ -203,6 +245,8 @@ public struct AppSettings: Sendable, Equatable {
   public var payload: JSONValue {
     .object([
       "piPath": .string(piPath),
+      "activePiProfileId": .string(activePiProfileId),
+      "piProfiles": .array(piProfiles.map(\PiAgentProfile.payload)),
       "defaultModel": .string(defaultModel),
       "theme": .string(theme),
       "env": .object(env.mapValues(JSONValue.string))
@@ -276,15 +320,19 @@ public enum StateNormalizer {
     let record = value?.objectValue ?? [:]
     var state = PersistedState()
     state.projects = (record["projects"]?.arrayValue ?? []).compactMap(normalizeProject)
+    state.settings = normalizeSettings(record["settings"])
     let projectIds = Set(state.projects.map(\.id))
     state.threads = (record["threads"]?.arrayValue ?? [])
-      .compactMap(normalizeThread)
+      .compactMap { normalizeThread($0, defaultPiProfileId: state.settings.activePiProfileId) }
       .filter { projectIds.contains($0.projectId) }
+    let profileIds = Set(state.settings.piProfiles.map(\.id))
+    for index in state.threads.indices where !profileIds.contains(state.threads[index].piProfileId) {
+      state.threads[index].piProfileId = state.settings.activePiProfileId
+    }
     state.promptLibrary = Array((record["promptLibrary"]?.arrayValue ?? []).compactMap(normalizePrompt).prefix(500))
     state.usageLedger = Array((record["usageLedger"]?.arrayValue ?? []).compactMap(normalizeUsage).suffix(20_000))
     state.selectedThreadId = record["selectedThreadId"]?.stringValue
-    state.windowBounds = normalizeBounds(record["windowBounds"])
-    state.settings = normalizeSettings(record["settings"])
+    state.windowBounds = normalizeBounds(record["windowBounds"]) 
     state.dismissedSessionFiles = (record["dismissedSessionFiles"]?.arrayValue ?? []).compactMap(\.stringValue)
     return state
   }
@@ -305,13 +353,61 @@ public enum StateNormalizer {
         env[key] = text
       }
     }
-    let piPath = record["piPath"]?.stringValue
+    let profiles = (record["piProfiles"]?.arrayValue ?? []).compactMap(normalizePiProfile)
+    let selection = normalizePiAgentSelection(
+      piPath: record["piPath"]?.stringValue,
+      activePiProfileId: record["activePiProfileId"]?.stringValue,
+      piProfiles: profiles
+    )
     return AppSettings(
-      piPath: piPath?.isEmpty == false ? piPath! : "pi",
+      piPath: selection.piPath,
+      activePiProfileId: selection.activePiProfileId,
+      piProfiles: selection.piProfiles,
       defaultModel: record["defaultModel"]?.stringValue ?? "",
       theme: theme == "light" || theme == "dark" ? theme! : "system",
       env: env
     )
+  }
+
+  static func normalizePiProfile(_ value: JSONValue) -> PiAgentProfile? {
+    guard
+      let record = value.objectValue,
+      let id = record["id"]?.stringValue,
+      let name = record["name"]?.stringValue,
+      let path = record["path"]?.stringValue
+    else { return nil }
+    let trimmedId = String(id.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
+    guard trimmedId.range(of: "^[A-Za-z0-9][A-Za-z0-9._-]*$", options: .regularExpression) != nil else { return nil }
+    let trimmedName = String(name.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+      .prefix(80))
+    let trimmedPath = String(path.trimmingCharacters(in: .whitespacesAndNewlines).prefix(4096))
+    guard !trimmedName.isEmpty, !trimmedPath.isEmpty, !trimmedPath.contains("\0") else { return nil }
+    return PiAgentProfile(id: trimmedId, name: trimmedName, path: trimmedPath)
+  }
+
+  static func normalizePiAgentSelection(
+    piPath: String?,
+    activePiProfileId: String?,
+    piProfiles: [PiAgentProfile]
+  ) -> (piPath: String, activePiProfileId: String, piProfiles: [PiAgentProfile]) {
+    let fallbackPath: String = {
+      let value = piPath?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+      return value.isEmpty ? "pi" : String(value.prefix(4096))
+    }()
+    var seen = Set<String>()
+    var profiles: [PiAgentProfile] = []
+    for profile in piProfiles.prefix(24) {
+      if seen.contains(profile.id) { continue }
+      seen.insert(profile.id)
+      profiles.append(profile)
+    }
+    if profiles.isEmpty {
+      profiles = [PiAgentProfile(id: "default", name: "Default", path: fallbackPath)]
+    }
+    let requested = activePiProfileId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    let active = profiles.first(where: { $0.id == requested }) ?? profiles[0]
+    return (piPath: active.path, activePiProfileId: active.id, piProfiles: profiles)
   }
 
   static func normalizeProject(_ value: JSONValue) -> ProjectRecord? {
@@ -332,7 +428,7 @@ public enum StateNormalizer {
     )
   }
 
-  static func normalizeThread(_ value: JSONValue) -> ThreadRecord? {
+  static func normalizeThread(_ value: JSONValue, defaultPiProfileId: String) -> ThreadRecord? {
     guard
       let record = value.objectValue,
       let id = record["id"]?.stringValue,
@@ -367,6 +463,7 @@ public enum StateNormalizer {
       status: record["status"]?.stringValue == "error" ? "error" : "idle",
       createdAt: record["createdAt"]?.numberValue ?? nowMilliseconds(),
       updatedAt: record["updatedAt"]?.numberValue ?? nowMilliseconds(),
+      piProfileId: record["piProfileId"]?.stringValue ?? defaultPiProfileId,
       sessionFile: record["sessionFile"]?.stringValue,
       lastError: record["lastError"]?.stringValue,
       worktree: worktree,

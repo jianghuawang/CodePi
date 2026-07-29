@@ -84,9 +84,15 @@ public final class PiProcessManager {
     var client = clients[threadId]
     if client == nil {
       let settings = store.snapshot().settings
-      let extraArgs = await spawnArgsProvider?(thread, settings) ?? []
+      let profile = settings.piProfiles.first(where: { $0.id == thread.piProfileId })
+        ?? settings.piProfiles.first(where: { $0.id == settings.activePiProfileId })
+        ?? settings.piProfiles[0]
+      var threadSettings = settings
+      threadSettings.piPath = profile.path
+      threadSettings.activePiProfileId = profile.id
+      let extraArgs = await spawnArgsProvider?(thread, threadSettings) ?? []
       let created = PiRpcClient(options: PiRpcClientOptions(
-        piPath: settings.piPath,
+        piPath: profile.path,
         cwd: thread.cwd,
         env: PiEnvironment.environmentForPi(settings.env),
         session: thread.sessionFile,
